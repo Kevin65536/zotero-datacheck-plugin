@@ -93,3 +93,33 @@ export function drawSelection(
   });
   return true;
 }
+
+export function focusRegion(reader: any, page: number, region?: Box) {
+  clearOverlays();
+  const v = viewer(reader);
+  if (!v) return;
+  v.currentPageNumber = page;
+  const div = v.getPageView(page - 1)?.div as HTMLElement;
+  if (!div || !region) return;
+  const [x, y, r, b] = region;
+  const hit = div.ownerDocument!.createElement("div");
+  hit.className = "dc-highlight";
+  hit.style.cssText =
+    "position:absolute;z-index:40;pointer-events:none;outline:2px solid #047dbe;box-shadow:0 0 0 4px #00bde830;border-radius:3px;background:#29b6eb25;left:" +
+    x * 100 +
+    "%;top:" +
+    y * 100 +
+    "%;width:" +
+    (r - x) * 100 +
+    "%;height:" +
+    (b - y) * 100 +
+    "%";
+  div.append(hit);
+  hit.scrollIntoView({ block: "center", inline: "nearest" });
+  const close = () => {
+    hit.remove();
+    cleaners.delete(close);
+  };
+  cleaners.add(close);
+  setTimeout(close, 4700);
+}

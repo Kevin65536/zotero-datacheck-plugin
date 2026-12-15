@@ -1,3 +1,4 @@
+import { review } from "./panel";
 import { drawSelection, viewer } from "./overlay";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
@@ -15,18 +16,12 @@ import {
   type ScanOptions,
   hydrateSelectionAnnotationText,
   rememberReaderSelection,
-  scanActiveReaderForTables,
 } from "./reader";
 import {
   getEnabledAuditDetectorIds,
   isDataCheckEnabled,
 } from "../../utils/prefs";
-import type {
-  AuditReport,
-  ReaderTableScanResult,
-  TableDocument,
-  TableSelectionDraft,
-} from "./types";
+import type { AuditReport, TableDocument } from "./types";
 
 const TOOLS_MENU_ID = `${config.addonRef}-tools-menu`;
 const SELECTION_POPUP_BUTTON_ATTRIBUTE = `data-${config.addonRef}-selection-popup-action`;
@@ -44,13 +39,6 @@ export interface ReportVisualizationModel {
   terminalDigitBins: LeadingDigitBin[];
   terminalDigitSampleCount: number;
   numericCellCount: number;
-}
-
-interface PdfAuditTableResult {
-  index: number;
-  draft: TableSelectionDraft;
-  table: TableDocument;
-  report: AuditReport;
 }
 
 export function appendSelectionPopupAnalyzeButton({
@@ -277,8 +265,39 @@ export class DataCheckCommandFactory {
         });
     };
 
+  private static toolbar: _ZoteroTypes.Reader.EventHandler<"renderToolbar"> = ({
+    doc,
+    reader,
+    append,
+  }) => {
+    if (
+      !isDataCheckEnabled() ||
+      doc.getElementById("dc-toolbar") ||
+      (reader as any).type !== "pdf"
+    )
+      return;
+    const button = doc.createElement("button");
+    button.id = "dc-toolbar";
+    button.title = "DataCheck";
+    button.setAttribute("aria-label", "DataCheck");
+    button.style.cssText =
+      "display:flex;align-items:center;justify-content:center;width:28px;height:28px;color:inherit";
+    button.innerHTML =
+      '<svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 16V9M8 16V4M13 11V7M12 15l2 2 4-5"/></svg>';
+    button.addEventListener("click", () => {
+      if (!isDataCheckEnabled()) return;
+      const s = review(reader);
+      if (s.host.isConnected) s.resize();
+    });
+    append(button);
+  };
   static registerReaderIntegration() {
     this.unregisterReaderIntegration();
+    Zotero.Reader.registerEventListener(
+      "renderToolbar",
+      this.toolbar,
+      config.addonID,
+    );
 
     Zotero.Reader.registerEventListener(
       "renderTextSelectionPopup",
@@ -298,6 +317,7 @@ export class DataCheckCommandFactory {
   }
 
   static unregisterReaderIntegration() {
+    Zotero.Reader.unregisterEventListener("renderToolbar", this.toolbar);
     Zotero.Reader.unregisterEventListener(
       "renderTextSelectionPopup",
       this.renderTextSelectionPopupHandler,
@@ -515,124 +535,16 @@ export class DataCheckCommandFactory {
         return;
       }
 
-      const scanResult = await scanActiveReaderForTables(reader, options);
-      if (!scanResult) {
-        new ztoolkit.ProgressWindow(addon.data.config.addonName)
-          .createLine({
-            text: getString("command-reader-required"),
-            type: "default",
-            progress: 100,
-          })
-          .show();
+      const active = reader ?? getActiveReader();
+      if (!active || !viewer(active)) {
+        Zotero.alert(
+          Zotero.getMainWindow(),
+          "DataCheck",
+          getString("command-reader-required"),
+        );
         return;
       }
-
-      const enabledDetectorIds = getEnabledAuditDetectorIds();
-      const tableResults = scanResult.tableDrafts.map((draft, index) => {
-        const table = parseTableSelection(draft);
-        const report = buildAuditReport(table, { enabledDetectorIds });
-
-        return {
-          index: index + 1,
-          draft,
-          table,
-          report,
-        } satisfies PdfAuditTableResult;
-      });
-
-      if (!tableResults.length) {
-        const popupWin = new ztoolkit.ProgressWindow(
-          addon.data.config.addonName,
-          {
-            closeOnClick: true,
-            closeTime: -1,
-          },
-        )
-          .createLine({
-            text: getString("command-pdf-analysis-none"),
-            type: "default",
-            progress: 100,
-          })
-          .createLine({
-            text: getString("command-draft-item", {
-              args: { title: scanResult.itemTitle },
-            }),
-            type: "default",
-          })
-          .createLine({
-            text: getString("command-pdf-analysis-pages", {
-              args: { pages: scanResult.pageCount },
-            }),
-            type: "default",
-          })
-          .show();
-
-        if (scanResult.diagnostics.length) {
-          popupWin.createLine({
-            text: getString("command-pdf-analysis-diagnostics", {
-              args: { count: scanResult.diagnostics.length },
-            }),
-            type: "default",
-          });
-        }
-
-        popupWin.startCloseTimer(8000);
-        return;
-      }
-
-      const totalFindings = tableResults.reduce((count, tableResult) => {
-        return count + tableResult.report.findingCount;
-      }, 0);
-
-      addon.data.dataCheck.lastSelectionDraft = tableResults[0].draft;
-      addon.data.dataCheck.lastTableDocument = tableResults[0].table;
-      addon.data.dataCheck.lastAuditReport = tableResults[0].report;
-
-      const popupWin = new ztoolkit.ProgressWindow(
-        addon.data.config.addonName,
-        {
-          closeOnClick: true,
-          closeTime: -1,
-        },
-      )
-        .createLine({
-          text: getString("command-pdf-analysis-complete", {
-            args: { tables: tableResults.length },
-          }),
-          type: "success",
-          progress: 100,
-        })
-        .createLine({
-          text: getString("command-draft-item", {
-            args: { title: scanResult.itemTitle },
-          }),
-          type: "default",
-        })
-        .createLine({
-          text: getString("command-pdf-analysis-pages", {
-            args: { pages: scanResult.pageCount },
-          }),
-          type: "default",
-        })
-        .createLine({
-          text: getString("command-pdf-analysis-findings", {
-            args: { count: totalFindings },
-          }),
-          type: "default",
-        })
-        .show();
-
-      if (scanResult.diagnostics.length) {
-        popupWin.createLine({
-          text: getString("command-pdf-analysis-diagnostics", {
-            args: { count: scanResult.diagnostics.length },
-          }),
-          type: "default",
-        });
-      }
-
-      popupWin.startCloseTimer(7000);
-      this.showPdfAuditReportDialog(scanResult, tableResults);
+      await review(active).scan(options);
     } catch (error) {
       const analysisError =
         error instanceof Error ? error : new Error(String(error));
@@ -703,47 +615,6 @@ export class DataCheckCommandFactory {
         },
       })
       .open(getString("report-dialog-title"));
-
-    addon.data.dialog = dialogHelper;
-  }
-
-  private static showPdfAuditReportDialog(
-    scanResult: ReaderTableScanResult,
-    tableResults: PdfAuditTableResult[],
-  ) {
-    addon.data.dialog?.window?.close();
-
-    const dialogHelper = new ztoolkit.Dialog(1, 1)
-      .addCell(
-        0,
-        0,
-        {
-          tag: "div",
-          namespace: "html",
-          properties: {
-            innerHTML: this.renderPdfAuditReportMarkup(
-              scanResult,
-              tableResults,
-            ),
-          },
-          styles: {
-            width: "980px",
-            maxHeight: "680px",
-            overflowY: "auto",
-            paddingRight: "4px",
-          },
-        },
-        false,
-      )
-      .addButton(getString("report-dialog-close"), "close")
-      .setDialogData({
-        unloadCallback: () => {
-          if (addon.data.dialog === dialogHelper) {
-            addon.data.dialog = undefined;
-          }
-        },
-      })
-      .open(getString("report-dialog-title-pdf"));
 
     addon.data.dialog = dialogHelper;
   }
@@ -866,185 +737,6 @@ export class DataCheckCommandFactory {
         </section>
       </div>
     </div>`;
-  }
-
-  private static renderPdfAuditReportMarkup(
-    scanResult: ReaderTableScanResult,
-    tableResults: PdfAuditTableResult[],
-  ): string {
-    const totalFindings = tableResults.reduce((count, tableResult) => {
-      return count + tableResult.report.findingCount;
-    }, 0);
-    const flaggedTables = tableResults.filter(
-      (tableResult) => tableResult.report.findingCount,
-    ).length;
-    const detectedPages = new Set(
-      tableResults.map((tableResult) => tableResult.table.pageNumber ?? 0),
-    ).size;
-    const diagnosticsMarkup = scanResult.diagnostics.length
-      ? scanResult.diagnostics
-          .map(
-            (diagnostic) =>
-              `<div class="dc-diagnostic-card">${escapeHtml(diagnostic)}</div>`,
-          )
-          .join("")
-      : `<div class="dc-empty-state">${escapeHtml(getString("report-empty-diagnostics"))}</div>`;
-    const tablesMarkup = tableResults
-      .map((tableResult) => this.renderPdfTableSummaryCard(tableResult))
-      .join("");
-
-    return `${this.renderReportStyles()}
-    <div class="dc-report">
-      <header class="dc-hero">
-        <div class="dc-hero-title">${escapeHtml(getString("report-dialog-title-pdf"))}</div>
-        <div class="dc-hero-summary">${escapeHtml(
-          getString("report-pdf-summary", {
-            args: {
-              pages: scanResult.pageCount,
-              tables: tableResults.length,
-              findings: totalFindings,
-            },
-          }),
-        )}</div>
-      </header>
-
-      <div class="dc-metrics">
-        ${this.renderMetricCard(
-          getString("report-pdf-card-pages"),
-          String(scanResult.pageCount),
-          getString("command-draft-item", {
-            args: { title: scanResult.itemTitle },
-          }),
-          "sky",
-        )}
-        ${this.renderMetricCard(
-          getString("report-pdf-card-tables"),
-          String(tableResults.length),
-          getString("report-pdf-card-detected-pages", {
-            args: { count: detectedPages },
-          }),
-          "mint",
-        )}
-        ${this.renderMetricCard(
-          getString("report-card-findings"),
-          String(totalFindings),
-          getString("report-pdf-card-flagged-tables", {
-            args: { count: flaggedTables },
-          }),
-          "amber",
-        )}
-        ${this.renderMetricCard(
-          getString("report-card-source"),
-          getString("report-source-pdf-scan"),
-          scanResult.attachmentKey,
-          "violet",
-        )}
-      </div>
-
-      <div class="dc-sections">
-        <section class="dc-section">
-          <div class="dc-section-title">${escapeHtml(getString("report-section-diagnostics"))}</div>
-          <div class="dc-stack">${diagnosticsMarkup}</div>
-        </section>
-
-        <section class="dc-section">
-          <div class="dc-section-title">${escapeHtml(getString("report-section-tables"))}</div>
-          <div class="dc-stack">${tablesMarkup}</div>
-        </section>
-      </div>
-    </div>`;
-  }
-
-  private static renderPdfTableSummaryCard(
-    tableResult: PdfAuditTableResult,
-  ): string {
-    const { index, table, report } = tableResult;
-    const flattenedFindings = report.detectorResults
-      .flatMap((detectorResult) => {
-        return detectorResult.findings.map((finding) => ({
-          detectorId: detectorResult.detectorId,
-          message: finding.message,
-        }));
-      })
-      .slice(0, 3);
-    const findingsMarkup = flattenedFindings.length
-      ? flattenedFindings
-          .map(
-            (finding) => `<div class="dc-preview-item">
-            <div class="dc-finding-label">${escapeHtml(getDetectorTitle(finding.detectorId))}</div>
-            <div class="dc-finding-message">${escapeHtml(finding.message)}</div>
-          </div>`,
-          )
-          .join("")
-      : `<div class="dc-empty-state">${escapeHtml(getString("report-empty-findings"))}</div>`;
-    const diagnosticsMarkup = report.tableDiagnostics.length
-      ? report.tableDiagnostics
-          .slice(0, 3)
-          .map(
-            (diagnostic) =>
-              `<div class="dc-diagnostic-card">${escapeHtml(diagnostic)}</div>`,
-          )
-          .join("")
-      : `<div class="dc-empty-state">${escapeHtml(getString("report-empty-diagnostics"))}</div>`;
-    const severity = report.findingCount ? "warning" : "info";
-
-    return `<article class="dc-panel dc-table-summary-card">
-      <div class="dc-panel-head">
-        <div>
-          <div class="dc-panel-title">${escapeHtml(
-            getString("report-pdf-table-title", {
-              args: {
-                index,
-                page: table.pageNumber ?? "?",
-              },
-            }),
-          )}</div>
-          <div class="dc-panel-detail">${escapeHtml(report.summary)}</div>
-        </div>
-        <div class="dc-chip-row">
-          <span class="dc-chip ${severity === "warning" ? "dc-chip-warning" : "dc-chip-info"}">${escapeHtml(getSeverityLabel(severity))}</span>
-          <span class="dc-chip dc-chip-count">${report.findingCount}</span>
-        </div>
-      </div>
-
-      <div class="dc-metrics dc-metrics-compact">
-        ${this.renderMetricCard(
-          getString("report-card-table"),
-          `${table.rowCount} x ${table.columnCount}`,
-          getString("report-card-page-detail", {
-            args: { page: table.pageNumber ?? "?" },
-          }),
-          "sky",
-        )}
-        ${this.renderMetricCard(
-          getString("report-card-numeric"),
-          String(table.numericCellCount),
-          getString("report-card-header-detail", {
-            args: { count: table.header ? table.header.length : 0 },
-          }),
-          "mint",
-        )}
-        ${this.renderMetricCard(
-          getString("report-card-source"),
-          this.getSourceLabel(table.source),
-          getString("report-card-flagged-detail", {
-            args: {
-              count: report.detectorResults.filter(
-                (detectorResult) => detectorResult.findings.length,
-              ).length,
-            },
-          }),
-          "amber",
-        )}
-      </div>
-
-      <div class="dc-stack dc-stack-tight">
-        <div class="dc-subsection-label">${escapeHtml(getString("report-section-findings"))}</div>
-        <div class="dc-stack dc-stack-tight">${findingsMarkup}</div>
-        <div class="dc-subsection-label">${escapeHtml(getString("report-section-diagnostics"))}</div>
-        <div class="dc-stack dc-stack-tight">${diagnosticsMarkup}</div>
-      </div>
-    </article>`;
   }
 
   private static getSourceLabel(source: TableDocument["source"]): string {

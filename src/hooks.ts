@@ -1,3 +1,4 @@
+import { closeReviews } from "./modules/datacheck/panel";
 import { clearOverlays } from "./modules/datacheck/overlay";
 import { DataCheckCommandFactory } from "./modules/datacheck/commands";
 import { registerPrefsScripts } from "./modules/preferenceScript";
@@ -85,6 +86,7 @@ async function onMainWindowUnload(_win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
+  closeReviews();
   clearOverlays();
   unregisterPreferencePane();
   DataCheckCommandFactory.unregisterReaderIntegration();

@@ -28,7 +28,7 @@ describe("DataCheck region detection", function () {
     ],
   };
 
-  it("keeps a side caption outside the grid and joins split digits", function() {
+  it("keeps a side caption outside the grid and joins split digits", function () {
     const [g] = detectGrids(page);
     assert.deepEqual(g.structuredRows, [
       ["Group", "Rate"],
@@ -39,7 +39,7 @@ describe("DataCheck region detection", function () {
     assert.equal(g.headerRows, 1);
   });
 
-  it("accepts a manual region without a caption", function() {
+  it("accepts a manual region without a caption", function () {
     const p = { ...page, lines: [], words: page.words.slice(2) };
     assert.lengthOf(detectGrids(p), 0);
     assert.equal(
@@ -48,7 +48,7 @@ describe("DataCheck region detection", function () {
     );
   });
 
-  it("retains statistical qualifiers without guessing missing values", function() {
+  it("retains statistical qualifiers without guessing missing values", function () {
     assert.include(parseNumericValue("64 . 95 ± 8.65∗∗"), {
       value: 64.95,
       spread: 8.65,

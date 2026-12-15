@@ -1,7 +1,7 @@
 {
   "name": "zotero-datacheck-plugin",
   "type": "module",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zotero plugin for statistical anomaly checks on table data.",
   "config": {
     "addonName": "Zotero DataCheck",
@@ -30,6 +30,7 @@
     "update-deps": "npm update --save"
   },
   "dependencies": {
+    "fflate": "^0.8.2",
     "zotero-plugin-toolkit": "^6.0.0"
   },
   "devDependencies": {
