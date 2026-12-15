@@ -25,8 +25,7 @@ import type {
   TableSelectionDraft,
 } from "./types";
 
-const FILE_MENU_SEPARATOR_ID = `${config.addonRef}-file-menu-separator`;
-const FILE_MENU_ITEM_ID = `${config.addonRef}-file-menu-item`;
+const TOOLS_MENU_ID = `${config.addonRef}-tools-menu`;
 const SELECTION_POPUP_BUTTON_ATTRIBUTE = `data-${config.addonRef}-selection-popup-action`;
 
 interface LeadingDigitBin {
@@ -306,22 +305,54 @@ export class DataCheckCommandFactory {
   }
 
   static registerWindowMenu(win: Window) {
-    this.unregisterWindowMenu(win);
+    const doc = win.document;
+    const tools = doc.getElementById("menu_ToolsPopup");
+    if (!tools || doc.getElementById(TOOLS_MENU_ID)) return;
+
+    // Toolkit 6 no longer supplies a command palette. Keep both actions
+    // available even when the reader selection popup has been dismissed.
+    ztoolkit.UI.appendElement(
+      {
+        tag: "menu",
+        namespace: "xul",
+        id: TOOLS_MENU_ID,
+        attributes: { label: getString("menuitem-label") },
+        children: [
+          {
+            tag: "menupopup",
+            children: [
+              {
+                tag: "menuitem",
+                attributes: { label: getString("contextmenu-analyze-label") },
+                listeners: [
+                  {
+                    type: "command",
+                    listener: () => this.runAnalyzeCurrentReader(),
+                  },
+                ],
+              },
+              {
+                tag: "menuitem",
+                attributes: {
+                  label: getString("contextmenu-analyze-pdf-label"),
+                },
+                listeners: [
+                  {
+                    type: "command",
+                    listener: () => this.runAnalyzeCurrentPdf(),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      tools,
+    );
   }
 
   static unregisterWindowMenu(win: Window) {
-    win.document.getElementById(FILE_MENU_SEPARATOR_ID)?.remove();
-    win.document.getElementById(FILE_MENU_ITEM_ID)?.remove();
-  }
-
-  static registerPromptCommand() {
-    ztoolkit.Prompt.register([
-      {
-        name: getString("prompt-command-name"),
-        label: getString("prompt-command-label"),
-        callback: () => void this.runAnalyzeCurrentReader(),
-      },
-    ]);
+    win.document.getElementById(TOOLS_MENU_ID)?.remove();
   }
 
   static async runAnalyzeCurrentReader() {
@@ -626,18 +657,16 @@ export class DataCheckCommandFactory {
         false,
       )
       .addButton(getString("report-dialog-close"), "close")
+      .setDialogData({
+        unloadCallback: () => {
+          if (addon.data.dialog === dialogHelper) {
+            addon.data.dialog = undefined;
+          }
+        },
+      })
       .open(getString("report-dialog-title"));
 
     addon.data.dialog = dialogHelper;
-    dialogHelper.window?.addEventListener(
-      "unload",
-      () => {
-        if (addon.data.dialog === dialogHelper) {
-          addon.data.dialog = undefined;
-        }
-      },
-      { once: true },
-    );
   }
 
   private static showPdfAuditReportDialog(
@@ -669,18 +698,16 @@ export class DataCheckCommandFactory {
         false,
       )
       .addButton(getString("report-dialog-close"), "close")
+      .setDialogData({
+        unloadCallback: () => {
+          if (addon.data.dialog === dialogHelper) {
+            addon.data.dialog = undefined;
+          }
+        },
+      })
       .open(getString("report-dialog-title-pdf"));
 
     addon.data.dialog = dialogHelper;
-    dialogHelper.window?.addEventListener(
-      "unload",
-      () => {
-        if (addon.data.dialog === dialogHelper) {
-          addon.data.dialog = undefined;
-        }
-      },
-      { once: true },
-    );
   }
 
   private static renderAuditReportMarkup(
@@ -1685,22 +1712,6 @@ function toScaledPercent(
   return `${Math.min(100, Math.max((value / maxValue) * 100, minVisible))}%`;
 }
 
-function toTrackWidth(ratio: number, minVisible = 4): string {
-  if (ratio <= 0) {
-    return "0%";
-  }
-
-  return `${Math.min(100, Math.max(ratio * 100, minVisible))}%`;
-}
-
-function toSegmentWidth(count: number, total: number): string {
-  if (!count || !total) {
-    return "0%";
-  }
-
-  return `${(count / total) * 100}%`;
-}
-
 function getDetectorTitle(detectorId: string): string {
   const detector = getAuditDetectorPreferenceDefinition(detectorId);
   if (detector) {
@@ -1716,12 +1727,6 @@ function getSeverityLabel(
   return severity === "warning"
     ? getString("report-severity-warning")
     : getString("report-severity-info");
-}
-
-function formatColumnLabel(table: TableDocument, columnIndex: number): string {
-  const columnRef = String.fromCharCode(65 + columnIndex);
-  const headerText = table.header?.[columnIndex]?.trim();
-  return headerText ? `${headerText} (${columnRef})` : columnRef;
 }
 
 function humanizeDetectorId(detectorId: string): string {

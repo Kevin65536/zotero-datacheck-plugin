@@ -1,11 +1,6 @@
 startup-begin = Zotero DataCheck is loading
 startup-finish = Zotero DataCheck is ready
 menuitem-label = Zotero DataCheck
-menupopup-label = Zotero DataCheck
-menuitem-submenulabel = Zotero DataCheck
-menuitem-filemenulabel = Zotero DataCheck: Analyze Current PDF
-prompt-command-name = Analyze Current PDF
-prompt-command-label = Zotero DataCheck
 selection-popup-analyze-label = Analyze Selection
 contextmenu-analyze-label = Analyze Selected Table
 contextmenu-analyze-pdf-label = Analyze All Tables in PDF

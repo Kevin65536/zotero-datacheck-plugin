@@ -1,11 +1,6 @@
 startup-begin = Zotero DataCheck 加载中
 startup-finish = Zotero DataCheck 已就绪
 menuitem-label = Zotero DataCheck
-menupopup-label = Zotero DataCheck
-menuitem-submenulabel = Zotero DataCheck
-menuitem-filemenulabel = Zotero DataCheck：分析当前 PDF
-prompt-command-name = 分析当前 PDF
-prompt-command-label = Zotero DataCheck
 selection-popup-analyze-label = 分析当前选区
 contextmenu-analyze-label = 分析当前选区表格
 contextmenu-analyze-pdf-label = 分析当前 PDF 中的全部表格

@@ -55,7 +55,7 @@ let rememberedReaderSelection: RememberedReaderSelection | undefined;
 
 const MIN_TABLE_COLUMNS = 2;
 const MIN_TABLE_ROWS = 2;
-const TABLE_CAPTION_PATTERN = /^table\s+\d+[\.:]?\s+\S+/i;
+const TABLE_CAPTION_PATTERN = /^table\s+\d+[.:]?\s+\S+/i;
 
 export function hydrateSelectionAnnotationText(
   reader: any,
@@ -993,15 +993,6 @@ function rowsLookCompatible(left: TableLikeRow, right: TableLikeRow): boolean {
     leftEnd >= rightStart - 24 &&
     rightEnd >= leftStart - 24
   );
-}
-
-function getRowText(row: TableLikeRow): string {
-  return row.cells
-    .map((cell) => cell.text.trim())
-    .filter(Boolean)
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function rangesOverlap(

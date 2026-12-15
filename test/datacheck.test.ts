@@ -1049,7 +1049,10 @@ describe("datacheck", function () {
       assert.equal(visuals.terminalDigitBins[5].observedCount, 1);
       assert.equal(visuals.terminalDigitBins[9].observedCount, 1);
       assert.include(markup, getString("report-visual-terminal-digits-title"));
-      assert.notInclude(markup, getString("report-visual-column-profile-title"));
+      assert.notInclude(
+        markup,
+        getString("report-visual-column-profile-title"),
+      );
     });
   });
 });

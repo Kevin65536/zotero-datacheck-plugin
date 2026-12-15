@@ -1,13 +1,13 @@
 # Zotero DataCheck
 
-[![zotero target version](https://img.shields.io/badge/Zotero-7--9-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org)
+[![zotero target version](https://img.shields.io/badge/Zotero-7--10.0-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org)
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
 
 Zotero DataCheck 是一个运行在 Zotero 内部的表格数值筛查插件。它的目标是标记论文表格中值得进一步人工复核的异常模式，帮助读者更快完成初步检查。
 
 ## 项目信息
 
-- 支持的 Zotero 版本：当前 release 兼容 Zotero 7 到 9 系列
+- 支持的 Zotero 版本：Zotero 7 至 10.0.x
 - 发布形态：单个 xpi 安装包，可直接在 Zotero 中安装使用
 - 构建基础：本项目基于 [Zotero Plugin Template](https://github.com/windingwind/zotero-plugin-template) 搭建
 
@@ -38,6 +38,8 @@ Zotero DataCheck 是一个运行在 Zotero 内部的表格数值筛查插件。�
 3. 在选区弹窗中点击 DataCheck 分析命令。
 4. 等待插件完成表格重建和检测。
 5. 在报告窗口中查看摘要、命中项和重建诊断，再回到原文做人工复核。
+
+也可以在「工具」→「Zotero DataCheck」中选择分析当前选区或扫描当前 PDF 中的全部表格。PDF 阅读器的右键菜单仍提供分析入口。
 
 ## 当前支持的检测项
 

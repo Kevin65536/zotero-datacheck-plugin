@@ -1,7 +1,6 @@
 import { DataCheckCommandFactory } from "./modules/datacheck/commands";
 import { registerPrefsScripts } from "./modules/preferenceScript";
 import { getString, initLocale } from "./utils/locale";
-import { createZToolkit } from "./utils/ztoolkit";
 
 function registerPreferencePane() {
   const preferencePanes = (Zotero as any).PreferencePanes;
@@ -53,13 +52,10 @@ async function onStartup() {
 }
 
 async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
-  addon.data.ztoolkit = createZToolkit();
-
   win.MozXULElement.insertFTLIfNeeded(
     `${addon.data.config.addonRef}-mainWindow.ftl`,
   );
 
-  DataCheckCommandFactory.registerPromptCommand();
   DataCheckCommandFactory.registerWindowMenu(win);
 
   const popupWin = new ztoolkit.ProgressWindow(addon.data.config.addonName, {
@@ -84,14 +80,13 @@ async function onMainWindowLoad(win: _ZoteroTypes.MainWindow): Promise<void> {
 
 async function onMainWindowUnload(_win: Window): Promise<void> {
   DataCheckCommandFactory.unregisterWindowMenu(_win);
-  ztoolkit.unregisterAll();
   addon.data.dialog?.window?.close();
 }
 
 function onShutdown(): void {
   unregisterPreferencePane();
   DataCheckCommandFactory.unregisterReaderIntegration();
-  ztoolkit.unregisterAll();
+  ztoolkit.UI.unregisterAll();
   addon.data.dialog?.window?.close();
   addon.data.alive = false;
   // @ts-expect-error - Plugin instance is not typed

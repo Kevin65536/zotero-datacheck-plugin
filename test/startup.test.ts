@@ -14,6 +14,20 @@ describe("startup", function () {
     );
   });
 
+  it("registers both DataCheck actions once in the Tools menu", function () {
+    const doc = Zotero.getMainWindow().document;
+    const items = doc.querySelectorAll(
+      `#menu_ToolsPopup #${config.addonRef}-tools-menu menuitem`,
+    );
+    assert.deepEqual(
+      Array.from(items, (item) => item.getAttribute("label")),
+      [
+        getString("contextmenu-analyze-label"),
+        getString("contextmenu-analyze-pdf-label"),
+      ],
+    );
+  });
+
   it("should resolve localized strings", function () {
     assert.notEqual(
       getString("selection-popup-analyze-label"),

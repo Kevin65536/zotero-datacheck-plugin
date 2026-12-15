@@ -1128,7 +1128,9 @@ function getLeadingDigit(value: number): number | undefined {
 }
 
 function getSecondSignificantDigit(text: string): number | undefined {
-  const digits = stripPercentageSuffix(text).replace(/\D/g, "").replace(/^0+/, "");
+  const digits = stripPercentageSuffix(text)
+    .replace(/\D/g, "")
+    .replace(/^0+/, "");
   if (digits.length < 2) {
     return undefined;
   }
