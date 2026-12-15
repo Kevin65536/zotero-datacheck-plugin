@@ -122,7 +122,10 @@ function buildTableDocumentFromRows(
         normalizedText,
         rowIndex,
         columnIndex,
-        parsedNumeric: parseNumericValue(normalizedText),
+        parsedNumeric: parseWithHeader(
+          normalizedText,
+          header?.[columnIndex] ?? "",
+        ),
       };
     }),
   }));
@@ -163,6 +166,15 @@ function normalizeStructuredRows(rows: string[][] | undefined): string[][] {
     .filter((row) => row.some((cell) => cell.length > 0));
 }
 
+function parseWithHeader(text: string, header: string) {
+  const parsed = parseNumericValue(text);
+  if (!parsed || parsed.kind !== "number" || parsed.percentage !== undefined)
+    return parsed;
+  if (/^p(?:[- ]?value)?[.*]?$/i.test(header.trim())) parsed.kind = "p-value";
+  else if (/%/.test(header) && !/(?:count|^n\s*\(|频数)/i.test(header))
+    parsed.kind = "percentage";
+  return parsed;
+}
 export function cleanNumberText(s: string) {
   return s
     .trim()

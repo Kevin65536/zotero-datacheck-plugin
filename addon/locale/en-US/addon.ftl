@@ -172,3 +172,4 @@ scan-box = Draw table region
 draw-hint = Drag to select a table · Click here or press Esc to cancel
 geometry-fallback = Page { $page } used text geometry only
 unresolved-caption = Page { $page } has a possible caption but no numeric grid. Try drawing a region. Image-only tables are unsupported.
+audit-range-skip = Skipped Benford screening because the numeric range is too narrow.

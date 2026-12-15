@@ -337,8 +337,27 @@ function detectDuplicateNumericSequences(table: TableDocument): DetectorResult {
   };
 }
 
+function narrowRange(table: TableDocument) {
+  const values = getPlainNumericCells(table)
+    .map((c) => Math.abs(c.parsedNumeric!.value))
+    .filter((x) => x > 0);
+  if (values.length < BENFORD_MIN_SAMPLE_COUNT) return false;
+  const bounds = values.reduce(
+    ([lo, hi], v) => [Math.min(v, lo), Math.max(v, hi)],
+    [Infinity, 0],
+  );
+  return bounds[1] / bounds[0] < 100;
+}
 function detectBenfordDeviation(table: TableDocument): DetectorResult {
   const profile = buildBenfordProfile(table);
+  if (narrowRange(table))
+    return {
+      detectorId: "benford-deviation",
+      applicability: "skipped",
+      severity: "info",
+      summary: getString("audit-range-skip"),
+      findings: [],
+    };
   if (profile.sampleCount < BENFORD_MIN_SAMPLE_COUNT) {
     return {
       detectorId: "benford-deviation",
@@ -409,6 +428,14 @@ function detectSecondDigitBenfordDeviation(
   table: TableDocument,
 ): DetectorResult {
   const profile = buildSecondDigitBenfordProfile(table);
+  if (narrowRange(table))
+    return {
+      detectorId: "second-digit-benford-deviation",
+      applicability: "skipped",
+      severity: "info",
+      summary: getString("audit-range-skip"),
+      findings: [],
+    };
   if (profile.sampleCount < BENFORD_MIN_SAMPLE_COUNT) {
     return {
       detectorId: "second-digit-benford-deviation",
@@ -706,7 +733,7 @@ function detectPValueThresholdClustering(table: TableDocument): DetectorResult {
 function detectInvalidPercentages(table: TableDocument): DetectorResult {
   const findings: DetectorFinding[] = [];
 
-  for (const row of table.rows) {
+  for (const row of getAnalyzedRows(table)) {
     for (const cell of row.cells) {
       if (cell.parsedNumeric?.kind !== "percentage") {
         continue;
@@ -743,7 +770,7 @@ function detectInvalidPercentages(table: TableDocument): DetectorResult {
 function detectInvalidPValues(table: TableDocument): DetectorResult {
   const findings: DetectorFinding[] = [];
 
-  for (const row of table.rows) {
+  for (const row of getAnalyzedRows(table)) {
     for (const cell of row.cells) {
       if (cell.parsedNumeric?.kind !== "p-value") {
         continue;
@@ -1055,19 +1082,29 @@ function compareRows(left: TableRow, right: TableRow) {
   };
 }
 
+function digitEligible(table: TableDocument, cell: TableCell) {
+  const v = cell.parsedNumeric;
+  return (
+    v?.kind === "number" &&
+    v.spread === undefined &&
+    v.percentage === undefined &&
+    !v.interval &&
+    !v.comparator &&
+    !/(?:%|accuracy|precision|recall|specificity|kappa|auc|^id$|^acc$|f1|准确率|召回率)/i.test(
+      table.header?.[cell.columnIndex] ?? "",
+    )
+  );
+}
 function getPlainNumericCells(table: TableDocument): TableCell[] {
   return getAnalyzedRows(table)
     .flatMap((row) => row.cells)
-    .filter((cell) => cell.parsedNumeric?.kind === "number");
+    .filter((cell) => digitEligible(table, cell));
 }
 
 function getNonPValueNumericCells(table: TableDocument): TableCell[] {
   return getAnalyzedRows(table)
     .flatMap((row) => row.cells)
-    .filter((cell) => {
-      const kind = cell.parsedNumeric?.kind;
-      return kind === "number" || kind === "percentage";
-    });
+    .filter((cell) => digitEligible(table, cell));
 }
 
 function getPValueCells(table: TableDocument): TableCell[] {

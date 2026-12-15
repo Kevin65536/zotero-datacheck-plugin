@@ -41,7 +41,16 @@ return (async function (number) {
    canvas.width=Math.ceil(v.width);canvas.height=Math.ceil(v.height);
    try{
      const ctx=canvas.getContext("2d",{willReadFrequently:true});
-     await page.render({canvasContext:ctx,canvas,viewport:v,background:"#ffffff"}).promise;
+     // PDF.js may wait indefinitely for an animation frame in a hidden tab.
+     // Cancel only our own offscreen render and retain the text geometry.
+     const task=page.render({canvasContext:ctx,canvas,viewport:v,background:"#ffffff"});
+     let timer;
+     try{
+       await Promise.race([task.promise,new Promise((_,reject)=>{
+         timer=window.setTimeout(()=>reject(new Error("DataCheck render timeout")),12000);
+       })]);
+     }catch(error){task.cancel?.();throw error}
+     finally{window.clearTimeout(timer)}
      const W=canvas.width,H=canvas.height,p=ctx.getImageData(0,0,W,H).data;
      const dark=(p[0]+p[1]+p[2])<384;
      for(let y=0;y<H;y++){

@@ -49,6 +49,7 @@ export type FluentMessageId =
   | 'audit-detector-uniform-columns-finding'
   | 'audit-detector-uniform-columns-summary-clear'
   | 'audit-detector-uniform-columns-summary-hit'
+  | 'audit-range-skip'
   | 'audit-summary'
   | 'command-analysis-complete'
   | 'command-analysis-error'

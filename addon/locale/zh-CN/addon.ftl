@@ -172,3 +172,4 @@ scan-box = 框选表格区域
 draw-hint = 拖动框选表格 · 点击此处或 Esc 取消
 geometry-fallback = 第 { $page } 页仅使用文本布局定位
 unresolved-caption = 第 { $page } 页发现表号，未重建数值表。可框选重试，纯图片暂不支持。
+audit-range-skip = 普通数值的数量级跨度不足，已跳过本福特检验。

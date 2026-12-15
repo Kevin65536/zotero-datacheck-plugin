@@ -24,6 +24,7 @@ export interface PageTextEntry {
 export type Box = [number, number, number, number];
 export interface TableSelectionDraft {
   caption?: string;
+  sampleSize?: number;
   region?: Box;
   cellBoxes?: (Box | null)[][];
   bold?: boolean[][];

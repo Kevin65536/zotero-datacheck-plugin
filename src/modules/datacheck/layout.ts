@@ -107,9 +107,15 @@ function columnGuide(rows: Row[], heads: number) {
     );
   });
   const k = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? 1;
-  const header = rows.slice(0, heads).find((r) => r.length === k + 1);
+  const header = rows
+    .slice(0, heads)
+    .find((r) => r.length > k && r.length <= k + 2);
   const complete = rows.filter((r) => r.length === k);
-  if (header && complete.every((r) => r[0][1] > header[1][1] - 5))
+  if (
+    header &&
+    complete.length &&
+    median(complete.map((r) => cx(r[0]))) > header[header.length - k][1] - 6
+  )
     return header;
   return (
     complete.find((r) => r.some((w) => parseNumericValue(w[0]))) ??
@@ -166,10 +172,10 @@ function makeGrid(
   );
   const body = structuredRows.slice(heads);
   const numeric = body.filter((r) =>
-    r.some((s) => parseNumericValue(s)),
+    r.some((s) => parseNumericValue(s) || /^[\d.]+\s*\/\s*[\d.]+$/.test(s)),
   ).length;
   const complete = body.filter(
-    (r) => r.filter(Boolean).length >= guide.length * 0.7,
+    (r) => r.filter(Boolean).length >= Math.max(2, guide.length * 0.65),
   ).length;
   if (
     !manual &&
@@ -207,8 +213,25 @@ function triples(g: Geometry) {
           b[2] - a[2] > 4,
       );
     const mid = match[0];
-    if (!mid || mid[2] - a[2] > 45) continue;
-    const bottom = match.find((b) => b[2] - mid[2] > 14);
+    if (!mid || mid[2] - a[2] > 52) continue;
+    let bottom = match.find((b) => b[2] - mid[2] > 14);
+    // Keep grouped rows below an internal separator, stopping at prose or another caption.
+    if (bottom) {
+      for (const next of match.slice(
+        match.indexOf(bottom) + 1,
+        match.indexOf(bottom) + 12,
+      )) {
+        if (next[2] - bottom[2] < 5) continue;
+        const span: Box = [a[0] - 1, bottom[2], a[1] + 1, next[2]];
+        const between = g.words.filter((w) => inside(w, span));
+        if (
+          between.some((w) => marker.test(w[0]) || w[0].length > 54) ||
+          between.filter((w) => parseNumericValue(w[0])).length < 2
+        )
+          break;
+        bottom = next;
+      }
+    }
     if (bottom) triples.push([a, mid, bottom]);
   }
   return triples;
@@ -230,9 +253,10 @@ function geometryBlock(
   if (above) valid.reverse();
   const across =
     valid
-      .slice(0, 5)
-      .filter((r) => r.some((w) => cx(w) > half && parseNumericValue(w[0])))
-      .length >= 2;
+      .slice(0, 9)
+      .filter((r) =>
+        r.some((w) => cx(w) > half && /\d/.test(w[0]) && w[0].length < 25),
+      ).length >= 2;
   const block: Row[] = [];
   for (const row of valid) {
     const part = row.filter((w) =>
@@ -248,6 +272,7 @@ function geometryBlock(
         Math.max(20, (prev[0][4] - prev[0][2]) * 2.8)
     )
       break;
+    if (c.length === 1 && c[0][0].length < 24 && block.length) continue;
     if (c.length < 2 || c.some((w) => w[0].length > 65)) {
       if (block.length >= 3) break;
       block.length = 0;
@@ -284,6 +309,7 @@ export function detectGrids(g: Geometry, manual?: Box): Grid[] {
   }
   const rows = rowsOf(g.words),
     caps = captions(rows);
+  if (!caps.length) return [];
   const candidates = triples(g);
   const grids: Grid[] = [];
   for (const cap of caps.slice(0, 30)) {
@@ -327,9 +353,14 @@ export function detectGrids(g: Geometry, manual?: Box): Grid[] {
     grid ??= geometryBlock(g, cap, rows, limit ? cy(limit) : g.h);
     if (
       prior &&
-      (!grid ||
-        (grid.confidence === "review" &&
-          prior.structuredRows.length > grid.structuredRows.length * 2))
+      !grid &&
+      !grids.some(
+        (a) =>
+          prior.region[1] < a.region[3] &&
+          prior.region[3] > a.region[1] &&
+          prior.region[0] < a.region[2] &&
+          prior.region[2] > a.region[0],
+      )
     )
       grid = prior;
     if (

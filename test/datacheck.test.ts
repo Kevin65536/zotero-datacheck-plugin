@@ -700,7 +700,8 @@ describe("datacheck", function () {
             "ID\tValue",
             ...Array.from(
               { length: 20 },
-              (_, index) => `R${index + 1}\t9${index + 10}`,
+              (_, index) =>
+                `R${index + 1}\t9${index + 10}${"0".repeat(index % 4)}`,
             ),
           ].join("\n"),
         ),
@@ -723,7 +724,7 @@ describe("datacheck", function () {
             "ID\tValue",
             ...Array.from({ length: 20 }, (_, index) => {
               const leadingDigit = (index % 9) + 1;
-              const magnitude = Math.floor(index / 9) + 1;
+              const magnitude = Math.floor(index / 8) + 1;
               return `R${index + 1}\t${leadingDigit}${"0".repeat(magnitude)}`;
             }),
           ].join("\n"),
@@ -1043,8 +1044,8 @@ describe("datacheck", function () {
       assert.equal(visuals.firstDigitBins[0].observedCount, 1);
       assert.equal(visuals.firstDigitBins[1].observedCount, 1);
       assert.equal(visuals.firstDigitBins[2].observedCount, 1);
-      assert.equal(visuals.terminalDigitSampleCount, 6);
-      assert.equal(visuals.terminalDigitBins[0].observedCount, 3);
+      assert.equal(visuals.terminalDigitSampleCount, 3);
+      assert.equal(visuals.terminalDigitBins[0].observedCount, 0);
       assert.equal(visuals.terminalDigitBins[2].observedCount, 1);
       assert.equal(visuals.terminalDigitBins[5].observedCount, 1);
       assert.equal(visuals.terminalDigitBins[9].observedCount, 1);

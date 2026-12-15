@@ -1,3 +1,5 @@
+import { charts, signalsMarkup, signalName, jump } from "./charts";
+import { checkTables } from "./checks";
 import { version } from "../../../package.json";
 import { getEnabledAuditDetectorIds } from "../../utils/prefs";
 import { buildAuditReport } from "./audit";
@@ -47,6 +49,7 @@ class Review {
   frame: HTMLElement;
   original: string;
   wide = false;
+  metric = -1;
   job = 0;
   result?: Result;
   history: Draft[] = [];
@@ -95,6 +98,11 @@ class Review {
       const target = e.target as HTMLInputElement,
         d = this.current;
       if (!d) return;
+      if (target.id === "metric") {
+        this.metric = Number(target.value);
+        this.paint();
+        return;
+      }
       if (target.dataset.cell) {
         const [r, c] = target.dataset.cell.split(",").map(Number);
         this.record();
@@ -230,6 +238,7 @@ class Review {
   }
   open(i: number, tab = "grid") {
     if (this.at !== i) this.history = [];
+    this.metric = -1;
     this.at = i;
     this.tab = tab;
     this.row = this.column = 0;
@@ -242,7 +251,7 @@ class Review {
       tr("放弃未保存的表格修改？", "Discard unsaved edits?"),
     );
   }
-  async action(act: string) {
+  async action(act: string): Promise<void> {
     const [key, arg] = act.split(":");
     const d = this.current,
       rows = d?.structuredRows;
@@ -340,6 +349,30 @@ class Review {
       return;
     }
     if (!d || !rows) return;
+    if (key === "sample") {
+      const raw = (this.root.querySelector("#denom") as HTMLInputElement).value;
+      if (raw && (!Number.isSafeInteger(Number(raw)) || Number(raw) < 1))
+        return this.notify(tr("样本量应为正整数", "Use a positive integer"));
+      this.record();
+      d.sampleSize = raw ? Number(raw) : undefined;
+      this.changed();
+      this.paint();
+      return;
+    }
+    if (key === "note") return this.saveNote(d);
+    if (key === "cell") {
+      const [t, ri, ci] = arg.split(",").map(Number);
+      if (!this.drafts[t]?.structuredRows?.[ri]) return;
+      this.open(t);
+      this.row = ri;
+      this.column = ci;
+      const cell = this.root.querySelector(
+        'input[data-cell="' + ri + "," + ci + '"]',
+      ) as HTMLInputElement | null;
+      cell?.focus();
+      cell?.scrollIntoView({ block: "nearest", inline: "center" });
+      return this.action("locate");
+    }
     if (key === "locate") {
       focusRegion(
         this.reader,
@@ -425,13 +458,14 @@ class Review {
  <nav>${[
    ["list", tr("概览", "Overview")],
    ["grid", tr("表格校对", "Edit")],
+   ["plots", tr("图表", "Charts")],
    ["audit", tr("统计复核", "Review")],
  ]
    .filter((_, i) => !i || d)
    .map(([key, label]) => btn("tab:" + key, label, t === key ? "active" : ""))
    .join("")}</nav>
  <div class="msg" ${this.message ? "" : "hidden"}>${h(this.message)}</div>
- <main ${this.progress ? "inert" : ""}>${t === "list" || !d ? this.overview() : this.picker(d) + (t === "grid" ? this.editor(d) : this.audit(d))}</main>
+ <main ${this.progress ? "inert" : ""}>${t === "list" || !d ? this.overview() : this.picker(d) + (t === "grid" ? this.editor(d) : t === "plots" ? charts(d, parseTableSelection(d), this.at, this.metric, reportFor(d)) : this.audit(d))}</main>
  <footer>${btn("load", tr("打开记录", "Load"))}${d ? btn("save", tr("保存", "Save")) : ""}<span class="grow"></span>${d ? ["CSV", "XLSX", "MD"].map((f) => btn("export:" + f.toLowerCase(), f, "", tr("导出当前表格", "Export this table"))).join("") : ""}</footer></section>`;
   }
   overview() {
@@ -443,6 +477,7 @@ class Review {
     if (!r || !ds.length)
       return `<div class="card empty">${logo}<h3>${this.progress ? tr("正在分析页面", "Reading pages") : r ? tr("没有找到数值表格", "No numeric tables found") : tr("在原文旁校对数据", "Review tables beside your PDF")}</h3><p>${tr("可直接框选含表头的区域。纯图片表格没有可提取的文本。", "Draw around a table including its header. Image-only tables have no selectable text.")}</p></div>${diag}`;
     const values = ds.map(count);
+    const matches = checkTables(ds);
     const rails = Array.from({ length: Math.min(80, r.pageCount) }, (_, i) =>
       r.pageCount === 1 ? ds[0].pageNumber! : i + 1,
     );
@@ -459,6 +494,7 @@ class Review {
    })
    .join("")}</div>
  <div class="row micro">P.${rails[0]}<span class="end">P.${rails.at(-1)}</span></div></div>
+ ${matches.length ? `<details class="card"><summary>${tr("全文一致性提示", "Document checks")} · ${matches.length}</summary><p class="sub">${tr("请核对表格提取和实验条件。", "Check extraction and study context.")}</p>${signalsMarkup(ds, matches)}</details>` : ""}
  <div class="line"><h4>${tr("逐表校对", "Review tables")}</h4><small>${tr("条长表示数值数量", "Bar shows numeric cells")}</small></div>
  ${ds
    .map(
@@ -490,7 +526,79 @@ class Review {
  <div class="row" style="margin-top:10px"><small>${tr("蓝色为可解析数值", "Blue = numeric")}</small><span class="end"></span>${btn("tab:audit", tr("复核数据 →", "Review →"), "primary")}</div></div>`;
   }
   audit(d: Draft) {
-    const a = reportFor(d);
-    return `<article class="card"><h3>${h(a.summary)}</h3><p class="sub">${tr("请先核对重建结果。提示仅供人工复核。", "Verify extraction first. Signals require human review.")}</p></article>${a.detectorResults.map((v) => `<details class="card" ${v.findings.length ? "open" : ""}><summary>${h(v.summary)}</summary>${v.findings.map((f) => `<p>${h(f.message)}</p>`).join("")}</details>`).join("")}`;
+    const report = reportFor(d);
+    const ds = this.drafts,
+      signals = checkTables(ds).filter((s) =>
+        s.refs.some(([t]) => t === this.at),
+      );
+    const active = report.detectorResults.filter(
+      (r) => r.applicability === "applied",
+    );
+    const details = report.detectorResults
+      .slice()
+      .sort((a, b) => b.findings.length - a.findings.length)
+      .map(
+        (v) =>
+          `<details class="card" ${v.findings.length ? "open" : ""}><summary>${h(v.summary)}</summary>${v.findings
+            .map((f) => {
+              const r = f.rowIndices?.[0],
+                c = f.columnIndices?.[0];
+              return `<p>${h(f.message)}</p>${r !== undefined && c !== undefined ? jump(ds, [this.at, r, c]) : ""}`;
+            })
+            .join("")}</details>`,
+      )
+      .join("");
+    return `<div class="stats">${stat(tr("适用检测", "Applied"), active.length)}${stat(tr("常规提示", "Signals"), report.findingCount)}${stat(tr("一致性提示", "Consistency"), signals.length)}</div>
+ <article class="card"><div class="line"><h3>${tr("一致性复核", "Consistency")}</h3>${btn("note", tr("写入笔记", "Save note"))}</div>
+ <p class="sub">${tr("重复值可能来自共同基线。同名指标可能使用不同数据集，需核对实验条件。", "Shared baselines may repeat. Check datasets and conditions before comparing matching labels.")}</p>
+ <div class="tools"><label for="denom">${tr("本表样本量", "Denominator")}</label><input id="denom" type="number" min="1" step="1" value="${d.sampleSize ?? ""}" placeholder="n" style="border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:5px;width:76px">${btn("sample", tr("应用", "Apply"))}</div>
+ <small>${tr("仅用于分母相同的计数百分比。未填写时仅使用列名中明确的 n。", "Use only for proportions sharing one denominator. Otherwise only explicit column n is used.")}</small>
+ ${signalsMarkup(ds, signals) || `<p>${tr("暂无可报告的匹配差异。", "No matching differences to report.")}</p>`}</article>
+ <div class="line"><h4>${tr("常规检测", "Statistical screening")}</h4>${pill(tr("跳过 ", "Skipped ") + (report.detectorResults.length - active.length))}</div>
+ <p class="sub" style="margin-bottom:9px">${tr("限于已解析的数值。复合值、百分比与常见有界指标不参与数字分布检验。", "Digit tests exclude compound estimates, percentages and recognized bounded metrics.")}</p>${details}`;
+  }
+  async saveNote(d: Draft) {
+    const attachment = await Zotero.Items.getAsync(this.reader.itemID);
+    if (
+      !attachment ||
+      !Zotero.getMainWindow().confirm(
+        tr(
+          "将当前表格的复核摘要保存为新的 Zotero 笔记？",
+          "Create a new Zotero note for this table?",
+        ),
+      )
+    )
+      return;
+    const note = new Zotero.Item("note");
+    note.libraryID = attachment.libraryID;
+    if (attachment.parentID) note.parentID = attachment.parentID;
+    const report = reportFor(d);
+    const signals = checkTables(this.drafts).filter((s) =>
+      s.refs.some(([t]) => t === this.at),
+    );
+    const lines = signals.map(
+      (s) =>
+        signalName(s.kind) +
+        " · " +
+        s.evidence +
+        " (" +
+        s.refs
+          .map(
+            ([t, r, c]) =>
+              "P." + this.drafts[t].pageNumber + " " + col(c) + (r + 1),
+          )
+          .join(", ") +
+        ")",
+    );
+    lines.push(
+      ...report.detectorResults.flatMap((r) =>
+        r.findings.map((f) => f.message),
+      ),
+    );
+    note.setNote(
+      `<h2>DataCheck · ${h(label(d, this.at))} · P.${d.pageNumber}</h2><p>${h(d.itemTitle)}</p><p>${h(report.summary)}</p><p>${tr("仅供复核，需与原文和实验条件核对。", "Screening only. Check the source and conditions.")}</p><ul>${lines.map((s) => "<li>" + h(s) + "</li>").join("")}</ul>`,
+    );
+    await note.saveTx();
+    this.notify(tr("已新建复核笔记", "Review note created"));
   }
 }
