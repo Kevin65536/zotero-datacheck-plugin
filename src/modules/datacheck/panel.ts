@@ -1,3 +1,7 @@
+import { getString } from "../../utils/locale";
+import { Pickers, picker } from "./picker";
+import { collectRisks, riskSummary } from "./risk";
+import { AUDIT_DETECTOR_PREFERENCES } from "./detectors";
 import { charts, signalsMarkup, signalName, jump } from "./charts";
 import { checkTables } from "./checks";
 import { version } from "../../../package.json";
@@ -27,10 +31,6 @@ const label = (d: Draft, index: number) =>
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const count = (d: Draft) => parseTableSelection(d).numericCellCount;
 const pct = (x: number) => Math.round(x * 100) + "%";
-const reportFor = (draft: Draft) =>
-  buildAuditReport(parseTableSelection(draft), {
-    enabledDetectorIds: getEnabledAuditDetectorIds(),
-  });
 const logo = `<svg width="30" height="30" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#175fc9"/><path d="M7 22V15M13 22V9M19 17V12" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="m17 22 3 3 6-7" stroke="#75f5d2" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 export function closeReviews() {
   for (const s of sessions.values()) s.close();
@@ -44,6 +44,25 @@ export function review(reader: any) {
   return s;
 }
 class Review {
+  private pickers: Pickers;
+  private reports = new WeakMap<
+    Draft,
+    { key: string; report: ReturnType<typeof buildAuditReport> }
+  >();
+  private reportFor(
+    d: Draft,
+    enabledDetectorIds = getEnabledAuditDetectorIds(),
+  ) {
+    const key = enabledDetectorIds.join(",");
+    const cached = this.reports.get(d);
+    if (cached?.key === key) return cached.report;
+    const report = buildAuditReport(parseTableSelection(d), {
+      enabledDetectorIds,
+    });
+    this.reports.set(d, { key, report });
+    return report;
+  }
+
   host: HTMLElement;
   root: ShadowRoot;
   frame: HTMLElement;
@@ -71,6 +90,21 @@ class Review {
     this.host.style.cssText =
       "position:fixed;right:0;bottom:0;z-index:999;display:block;text-align:left;";
     this.root = this.host.attachShadow({ mode: "open" });
+    this.pickers = new Pickers(this.root, (id, value) => {
+      const d = this.current;
+      if (!d) return;
+      if (id === "jump") {
+        if (value !== this.at) this.open(value, this.tab);
+        return;
+      }
+      if (id === "metric") this.metric = value;
+      else if (value !== (d.headerRows ?? 0)) {
+        this.record();
+        d.headerRows = value;
+        this.changed();
+      } else return;
+      this.paint();
+    });
     doc.body!.appendChild(this.host);
     this.resize();
     doc.defaultView?.addEventListener("resize", this.resize);
@@ -98,26 +132,17 @@ class Review {
       const target = e.target as HTMLInputElement,
         d = this.current;
       if (!d) return;
-      if (target.id === "metric") {
-        this.metric = Number(target.value);
-        this.paint();
-        return;
-      }
       if (target.dataset.cell) {
         const [r, c] = target.dataset.cell.split(",").map(Number);
         this.record();
         d.structuredRows![r][c] = target.value;
         this.changed();
-      } else if (target.id === "heads") {
-        this.record();
-        d.headerRows = Number(target.value);
-        this.changed();
-        this.paint();
-      } else if (target.id === "jump") this.open(Number(target.value));
+      }
     });
     this.paint();
   }
   resize = () => {
+    this.pickers.hide();
     const w = this.host.ownerDocument!.defaultView!.innerWidth;
     const width = Math.min(
       w,
@@ -132,6 +157,7 @@ class Review {
     this.frame.style.marginRight = (w - width > 310 ? width : 0) + "px";
   };
   close = () => {
+    this.pickers.hide();
     this.job++;
     this.host.ownerDocument?.defaultView?.removeEventListener(
       "resize",
@@ -171,6 +197,7 @@ class Review {
     this.edited = true;
     const d = this.current;
     if (d?.structuredRows) {
+      this.reports.delete(d);
       d.selectedText = d.structuredRows.map((row) => row.join("\t")).join("\n");
       d.selectedTextLength = d.selectedText.length;
     }
@@ -298,6 +325,10 @@ class Review {
     if (key === "tab") {
       this.tab = arg;
       this.paint();
+      return;
+    }
+    if (key === "detail") {
+      this.open(Number(arg), "audit");
       return;
     }
     if (key === "go") {
@@ -450,6 +481,7 @@ class Review {
     this.paint();
   }
   paint() {
+    this.pickers.hide();
     const t = this.tab,
       d = this.current;
     this.root.innerHTML = `<style>${styles}</style><section class="app">
@@ -465,7 +497,7 @@ class Review {
    .map(([key, label]) => btn("tab:" + key, label, t === key ? "active" : ""))
    .join("")}</nav>
  <div class="msg" ${this.message ? "" : "hidden"}>${h(this.message)}</div>
- <main ${this.progress ? "inert" : ""}>${t === "list" || !d ? this.overview() : this.picker(d) + (t === "grid" ? this.editor(d) : t === "plots" ? charts(d, parseTableSelection(d), this.at, this.metric, reportFor(d)) : this.audit(d))}</main>
+ <main ${this.progress ? "inert" : ""}>${t === "list" || !d ? this.overview() : this.picker(d) + (t === "grid" ? this.editor(d) : t === "plots" ? charts(d, parseTableSelection(d), this.at, this.metric, this.reportFor(d)) : this.audit(d))}</main>
  <footer>${btn("load", tr("打开记录", "Load"))}${d ? btn("save", tr("保存", "Save")) : ""}<span class="grow"></span>${d ? ["CSV", "XLSX", "MD"].map((f) => btn("export:" + f.toLowerCase(), f, "", tr("导出当前表格", "Export this table"))).join("") : ""}</footer></section>`;
   }
   overview() {
@@ -477,12 +509,22 @@ class Review {
     if (!r || !ds.length)
       return `<div class="card empty">${logo}<h3>${this.progress ? tr("正在分析页面", "Reading pages") : r ? tr("没有找到数值表格", "No numeric tables found") : tr("在原文旁校对数据", "Review tables beside your PDF")}</h3><p>${tr("可直接框选含表头的区域。纯图片表格没有可提取的文本。", "Draw around a table including its header. Image-only tables have no selectable text.")}</p></div>${diag}`;
     const values = ds.map(count);
-    const matches = checkTables(ds);
+    const enabled = getEnabledAuditDetectorIds();
+    const risks = collectRisks(
+      ds.map((d) => this.reportFor(d, enabled)),
+      checkTables(ds),
+    );
     const rails = Array.from({ length: Math.min(80, r.pageCount) }, (_, i) =>
       r.pageCount === 1 ? ds[0].pageNumber! : i + 1,
     );
     const max = Math.max(...values, 1);
-    return `<div class="stats">${stat(tr("扫描页数", "Pages"), r.pageCount)}${stat(tr("候选表格", "Tables"), ds.length)}${stat(
+    return `${riskSummary(
+      ds,
+      risks,
+      AUDIT_DETECTOR_PREFERENCES.filter((d) => !enabled.includes(d.id)).map(
+        (d) => getString(d.titleL10nId),
+      ),
+    )}<div class="stats">${stat(tr("扫描页数", "Pages"), r.pageCount)}${stat(tr("候选表格", "Tables"), ds.length)}${stat(
       tr("数值单元格", "Numeric cells"),
       values.reduce((a, b) => a + b, 0),
     )}</div>
@@ -494,7 +536,6 @@ class Review {
    })
    .join("")}</div>
  <div class="row micro">P.${rails[0]}<span class="end">P.${rails.at(-1)}</span></div></div>
- ${matches.length ? `<details class="card"><summary>${tr("全文一致性提示", "Document checks")} · ${matches.length}</summary><p class="sub">${tr("请核对表格提取和实验条件。", "Check extraction and study context.")}</p>${signalsMarkup(ds, matches)}</details>` : ""}
  <div class="line"><h4>${tr("逐表校对", "Review tables")}</h4><small>${tr("条长表示数值数量", "Bar shows numeric cells")}</small></div>
  ${ds
    .map(
@@ -502,12 +543,20 @@ class Review {
        d,
        i,
      ) => `<button class="tile" data-act="go:${i}"><div class="row">${pill("P." + d.pageNumber)}<span class="title grow">${h(label(d, i))}</span>${d.confidence === "high" ? pill(tr("结构清晰", "Structured"), "good") : pill(d.confidence === "manual" ? tr("框选", "Manual") : tr("待校对", "Check"), "warn")}</div>
- <div class="row sub" style="margin-top:8px">${d.structuredRows?.length} × ${d.structuredRows?.[0].length} <span class="end">${values[i]} ${tr("个数值", "numbers")} ›</span></div><div class="track"><i style="width:${pct(values[i] / max)}"></i></div></button>`,
+ <div class="row sub" style="margin-top:8px">${risks.counts[i][0] + risks.counts[i][1] ? pill(tr("待复核 ", "Review ") + (risks.counts[i][0] + risks.counts[i][1]), "warn") : risks.counts[i][2] ? pill(tr("重复 ", "Pairs ") + risks.counts[i][2]) : ""}${d.structuredRows?.length} × ${d.structuredRows?.[0].length} <span class="end">${values[i]} ${tr("个数值", "numbers")} ›</span></div><div class="track"><i style="width:${pct(values[i] / max)}"></i></div></button>`,
    )
    .join("")}${diag}`;
   }
   picker(d: Draft) {
-    return `<div class="line"><select class="grow" id="jump">${this.drafts.map((a, i) => `<option value="${i}" ${d === a ? "selected" : ""}>P.${a.pageNumber} · ${h(label(a, i))}</option>`).join("")}</select>${btn("locate", tr("定位原文", "Locate"))}</div>`;
+    return `<div class="line">${picker(
+      "jump",
+      tr("切换表格", "Switch table"),
+      this.drafts.map((a, i) => ({
+        value: i,
+        text: "P." + a.pageNumber + " · " + label(a, i),
+      })),
+      this.drafts.indexOf(d),
+    )}${btn("locate", tr("定位原文", "Locate"))}</div>`;
   }
   editor(d: Draft) {
     const rows = d.structuredRows!,
@@ -517,16 +566,18 @@ class Review {
     );
     return `<div class="card"><div class="line"><h3>${tr("重建预览", "Reconstructed grid")}</h3>${pill(rows.length + " × " + rows[0].length)}</div>
  <div class="sub">${tr("单击单元格编辑。选中后可定位原文或调整整列。", "Select a cell to edit, locate or reshape its column.")}</div>
- <div class="tools">${tr("表头行", "Headers")}<select id="heads">${rows
-   .slice(0, 6)
-   .map((_, i) => `<option ${n === i ? "selected" : ""}>${i}</option>`)
-   .join("")}</select>
+ <div class="tools">${tr("表头行", "Headers")}${picker(
+   "heads",
+   tr("表头行", "Headers"),
+   rows.slice(0, 6).map((_, i) => ({ value: i, text: String(i) })),
+   n,
+ )}
  ${btn("merge", tr("向右合并", "Merge →"))}${btn("split", tr("按空格拆列", "Split spaces"))}${btn("delete", tr("删行", "Drop row"))}${btn("undo", "↶", "", tr("撤销", "Undo"))}</div>
  <div class="sheet"><table><thead><tr><th class="addr">${col(this.column)}${this.row + 1}</th>${rows[0].map((_, i) => `<th>${col(i)}</th>`).join("")}</tr></thead><tbody>${rows.map((row, j) => `<tr><th>${j + 1}</th>${row.map((s, i) => `<td class="${j < n ? "head" : ""} ${j === this.row && i === this.column ? "focus" : ""}"><input value="${h(s)}" data-cell="${j},${i}" aria-label="${col(i)}${j + 1}" style="width:${width[i]}px;font-weight:${d.bold?.[j]?.[i] ? 700 : 400};color:${j >= n && parseNumericValue(s) ? "var(--blue)" : "inherit"}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>
  <div class="row" style="margin-top:10px"><small>${tr("蓝色为可解析数值", "Blue = numeric")}</small><span class="end"></span>${btn("tab:audit", tr("复核数据 →", "Review →"), "primary")}</div></div>`;
   }
   audit(d: Draft) {
-    const report = reportFor(d);
+    const report = this.reportFor(d);
     const ds = this.drafts,
       signals = checkTables(ds).filter((s) =>
         s.refs.some(([t]) => t === this.at),
@@ -572,7 +623,7 @@ class Review {
     const note = new Zotero.Item("note");
     note.libraryID = attachment.libraryID;
     if (attachment.parentID) note.parentID = attachment.parentID;
-    const report = reportFor(d);
+    const report = this.reportFor(d);
     const signals = checkTables(this.drafts).filter((s) =>
       s.refs.some(([t]) => t === this.at),
     );

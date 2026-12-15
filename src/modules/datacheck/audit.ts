@@ -265,7 +265,7 @@ function detectNearDuplicateRows(table: TableDocument): DetectorResult {
           args: {
             left: analyzedRows[leftIndex].index + 1,
             right: analyzedRows[rightIndex].index + 1,
-            matches: comparison.matchingCellCount,
+            matched: comparison.matchingCellCount,
             total: comparison.comparedCellCount,
             columns: comparison.differingColumnIndices
               .map((columnIndex) => formatColumnLabel(table, columnIndex))

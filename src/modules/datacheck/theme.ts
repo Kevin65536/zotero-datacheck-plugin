@@ -45,4 +45,18 @@ details{margin-top:8px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(-
 .signal{margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}.signal b{color:var(--warn)}
 .ref{font-size:12px;padding:3px 8px;border-color:transparent;color:var(--blue);background:var(--pale)}
 @media(max-width:900px){nav{gap:4px}nav button{padding:7px 4px}footer{gap:4px}footer button{padding:4px 5px}}
+.chooser{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.chooser span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chooser svg{flex:none}
+.chooser[aria-expanded=true]{color:var(--blue);border-color:var(--blue)}.chooser[aria-expanded=true] svg{transform:rotate(180deg)}
+#jump{flex:1}#metric{max-width:65%}#heads{min-width:52px}
+.choices{position:fixed;z-index:80;overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:9px;padding:4px;box-shadow:0 8px 24px #00133340;scrollbar-width:thin;overscroll-behavior:contain}
+.choices[hidden]{display:none}.choices button{display:block;text-align:left;width:100%;border:0;padding:7px 9px;overflow:hidden;text-overflow:ellipsis}
+.choices button[aria-selected=true],.choices button:focus{color:var(--blue);background:var(--pale);outline-offset:-2px}
+.risks{--hot:#b1263c;--pink:#ffebee}
+@media(prefers-color-scheme:dark){.risks{--hot:#ff9aaa;--pink:#472733}}
+.levels{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:9px}.levels div{border-radius:7px;padding:7px 8px;font-size:12px}
+.levels strong{display:block;font-size:22px;line-height:1.2}.levels .level0{background:var(--pink);color:var(--hot)}.levels .level1{background:var(--amber);color:var(--warn)}.levels .level2{background:var(--pale);color:var(--blue)}
+.finding{padding:2px 0 2px 10px;margin:12px 0 2px;border-left:3px solid var(--blue)}
+.finding.level0{border-color:var(--hot)}.finding.level1{border-color:var(--warn)}
+.finding b{font-size:13px;overflow-wrap:anywhere}.finding p{font-size:12px;line-height:1.6}.finding .tools{margin:5px 0 0}.finding .row .ref{max-width:54%;overflow:hidden;text-overflow:ellipsis}
 `;

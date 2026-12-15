@@ -1,3 +1,4 @@
+import { picker } from "./picker";
 import { buildBenfordProfile, buildTerminalDigitProfile } from "./audit";
 import { heading, type Signal, type Ref } from "./checks";
 import type {
@@ -19,7 +20,7 @@ export function signalName(k: Signal["kind"]) {
   }[k];
 }
 export function jump(ds: Draft[], [t, r, c]: Ref) {
-  return `<button class="ref" data-act="cell:${t},${r},${c}">P.${ds[t].pageNumber} · ${col(c)}${r + 1} ↗</button>`;
+  return `<button class="ref" data-act="cell:${t},${r},${c}">P.${ds[t].pageNumber}${ds.filter((d) => d.pageNumber === ds[t].pageNumber).length > 1 ? " · " + h(ds[t].caption?.match(/^(?:table|表)\s*[A-Z0-9]+/i)?.[0] || "#" + (t + 1)) : ""} · ${col(c)}${r + 1} ↗</button>`;
 }
 export function signalsMarkup(ds: Draft[], signals: Signal[]) {
   return (
@@ -122,7 +123,12 @@ export function charts(
       .join("")}</svg>`;
   };
   const digits = digit(true) + digit(false);
-  return `<div class="card"><div class="line"><h3>${tr("数值与区间", "Estimates")}</h3><select id="metric" style="max-width:65%">${options.map((o) => `<option value="${o.i}" ${active.i === o.i ? "selected" : ""}>${col(o.i)} · ${h(o.name)}</option>`).join("")}</select></div>
+  return `<div class="card"><div class="line"><h3>${tr("数值与区间", "Estimates")}</h3>${picker(
+    "metric",
+    tr("指标", "Metric"),
+    options.map((o) => ({ value: o.i, text: col(o.i) + " · " + o.name })),
+    active.i,
+  )}</div>
  ${bars ? `<div class="axis"><span>${fmt(low)}</span><span>${fmt(high)}</span></div>${bars}` : ""}
  <p class="sub">${tr("点为主值，线为原表的 ± 范围或区间。不绘制不等式。", "Dots show estimates. Lines show reported ± ranges or intervals. Inequalities omitted.")}${points.length > 100 ? tr(" 前 100 行。", " First 100 rows.") : ""}</p></div>${numbers}${digits ? `<div class="card"><div class="line"><h3>${tr("数字分布", "Digit frequencies")}</h3></div>${digits}<small>${tr("柱高为次数。仅在检验适用时显示橙色参考线。", "Counts. Orange reference marks appear only for applicable tests.")}</small></div>` : ""}`;
 }
