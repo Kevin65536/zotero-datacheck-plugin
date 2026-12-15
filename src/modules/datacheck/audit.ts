@@ -962,7 +962,10 @@ function detectLowVarianceNumericColumns(table: TableDocument): DetectorResult {
 }
 
 function getAnalyzedRows(table: TableDocument): TableRow[] {
-  return table.rows.filter((row) => row.index !== table.headerRowIndex);
+  return table.rows.filter(
+    (row) =>
+      row.index >= (table.headerRows ?? (table.headerRowIndex === 0 ? 1 : 0)),
+  );
 }
 
 function resolveEnabledDetectors(

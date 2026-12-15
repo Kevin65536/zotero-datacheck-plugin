@@ -105,7 +105,9 @@ function buildTableDocumentFromRows(
     return nextRow;
   });
 
-  const headerRowIndex = inferHeaderRowIndex(normalizedRows);
+  const headerRows =
+    draft.headerRows ?? (inferHeaderRowIndex(normalizedRows) === 0 ? 1 : 0);
+  const headerRowIndex = headerRows ? headerRows - 1 : undefined;
   const header =
     headerRowIndex === undefined
       ? undefined
@@ -128,7 +130,7 @@ function buildTableDocumentFromRows(
   const numericCellCount = rows
     .flatMap((row) => row.cells)
     .filter((cell) => {
-      return cell.parsedNumeric !== undefined;
+      return cell.rowIndex >= headerRows && cell.parsedNumeric !== undefined;
     }).length;
 
   return {
@@ -142,6 +144,7 @@ function buildTableDocumentFromRows(
     selectionRectCount: draft.selectionRectCount,
     header,
     headerRowIndex,
+    headerRows,
     rows,
     rowCount: rows.length,
     columnCount,
@@ -160,9 +163,49 @@ function normalizeStructuredRows(rows: string[][] | undefined): string[][] {
     .filter((row) => row.some((cell) => cell.length > 0));
 }
 
+export function cleanNumberText(s: string) {
+  return s
+    .trim()
+    .replace(/[−–]/g, "-")
+    .replace(/[∗⋆]/g, "*")
+    .replace(/≤/g, "<=")
+    .replace(/≥/g, ">=")
+    .replace(/(\d)\s*\.\s*(?=\d)/g, "$1.")
+    .replace(/(\d)\s*,\s*(?=\d{3}\b)/g, "$1,")
+    .replace(/\s+/g, " ");
+}
 export function parseNumericValue(
   rawText: string,
 ): ParsedNumericValue | undefined {
+  const text = cleanNumberText(rawText);
+  const stars = text.match(/\s*(\*{1,4})$/);
+  const core = stars ? text.slice(0, stars.index).trim() : text;
+  const value = parseScalar(core);
+  if (value) return stars ? { ...value, stars: stars[1].length } : value;
+  const parts = core.match(/^(.+?)\s*(?:±|\+\/-)\s*(.+)$/);
+  const range = core.match(
+    /^(.+?)\s*[([]\s*([+-]?[\d.]+)\s*(?:-|,|to|—)\s*([+-]?[\d.]+)\s*[)\]]$/i,
+  );
+  const pair = core.match(/^(\d+)\s*\(\s*([\d.]+)\s*%\s*\)$/);
+  const match = parts ?? range ?? pair;
+  if (!match) return;
+  const primary = parseScalar(match[1].trim());
+  const second = parseScalar(match[2].trim());
+  if (!primary || !second || primary.kind === "p-value") return;
+  if (parts) primary.spread = second.value;
+  if (range) {
+    const end = parseScalar(range[3]);
+    if (!end) return;
+    primary.interval = [second.value, end.value];
+  }
+  if (pair) {
+    primary.percentage = second.value;
+    primary.precision = pair[2].split(".")[1]?.length ?? 0;
+  }
+  if (stars) primary.stars = stars[1].length;
+  return primary;
+}
+function parseScalar(rawText: string): ParsedNumericValue | undefined {
   const normalized = rawText.trim().replace(/[−–]/g, "-").replace(/\s+/g, " ");
   if (!normalized) {
     return undefined;
@@ -195,6 +238,11 @@ export function parseNumericValue(
     valueText = valueText.slice(0, -1).trim();
   }
 
+  if (
+    valueText.includes(",") &&
+    !/^[+-]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(valueText)
+  )
+    return;
   valueText = valueText.replace(/,/g, "");
   if (!/^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i.test(valueText)) {
     return undefined;

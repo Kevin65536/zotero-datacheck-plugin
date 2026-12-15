@@ -1,3 +1,4 @@
+import { drawSelection, viewer } from "./overlay";
 import { config } from "../../../package.json";
 import { getString } from "../../utils/locale";
 import {
@@ -10,6 +11,8 @@ import { parseTableSelection } from "./parser";
 import {
   createTableSelectionDraft,
   getActiveReaderContext,
+  getActiveReader,
+  type ScanOptions,
   hydrateSelectionAnnotationText,
   rememberReaderSelection,
   scanActiveReaderForTables,
@@ -267,6 +270,11 @@ export class DataCheckCommandFactory {
           void DataCheckCommandFactory.runAnalyzeCurrentPdf(reader);
         },
       });
+      for (const mode of ["page", "box"] as const)
+        append({
+          label: getString(mode === "page" ? "scan-page" : "scan-box"),
+          onCommand: () => void DataCheckCommandFactory.scanMode(mode, reader),
+        });
     };
 
   static registerReaderIntegration() {
@@ -304,6 +312,27 @@ export class DataCheckCommandFactory {
     );
   }
 
+  static scanMode(mode: "page" | "box", reader = getActiveReader()) {
+    if (!reader || !isDataCheckEnabled())
+      return this.runAnalyzeCurrentPdf(reader);
+    if (mode === "box") {
+      if (
+        !drawSelection(
+          reader,
+          (page, box) => void this.runAnalyzeCurrentPdf(reader, { page, box }),
+        )
+      )
+        Zotero.alert(
+          Zotero.getMainWindow(),
+          "DataCheck",
+          getString("command-reader-required"),
+        );
+      return;
+    }
+    return this.runAnalyzeCurrentPdf(reader, {
+      page: viewer(reader)?.currentPageNumber ?? 1,
+    });
+  }
   static registerWindowMenu(win: Window) {
     const doc = win.document;
     const tools = doc.getElementById("menu_ToolsPopup");
@@ -343,6 +372,15 @@ export class DataCheckCommandFactory {
                   },
                 ],
               },
+              ...(["page", "box"] as const).map((mode) => ({
+                tag: "menuitem" as const,
+                attributes: {
+                  label: getString(mode === "page" ? "scan-page" : "scan-box"),
+                },
+                listeners: [
+                  { type: "command", listener: () => this.scanMode(mode) },
+                ],
+              })),
             ],
           },
         ],
@@ -470,14 +508,14 @@ export class DataCheckCommandFactory {
     }
   }
 
-  static async runAnalyzeCurrentPdf(reader?: any) {
+  static async runAnalyzeCurrentPdf(reader?: any, options: ScanOptions = {}) {
     try {
       if (!isDataCheckEnabled()) {
         this.showDisabledMessage();
         return;
       }
 
-      const scanResult = await scanActiveReaderForTables(reader);
+      const scanResult = await scanActiveReaderForTables(reader, options);
       if (!scanResult) {
         new ztoolkit.ProgressWindow(addon.data.config.addonName)
           .createLine({

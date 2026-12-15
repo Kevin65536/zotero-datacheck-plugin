@@ -1,3 +1,4 @@
+import { clearOverlays } from "./modules/datacheck/overlay";
 import { DataCheckCommandFactory } from "./modules/datacheck/commands";
 import { registerPrefsScripts } from "./modules/preferenceScript";
 import { getString, initLocale } from "./utils/locale";
@@ -84,6 +85,7 @@ async function onMainWindowUnload(_win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
+  clearOverlays();
   unregisterPreferencePane();
   DataCheckCommandFactory.unregisterReaderIntegration();
   ztoolkit.UI.unregisterAll();

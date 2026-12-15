@@ -21,7 +21,14 @@ export interface PageTextEntry {
   centerY: number;
 }
 
+export type Box = [number, number, number, number];
 export interface TableSelectionDraft {
+  caption?: string;
+  region?: Box;
+  cellBoxes?: (Box | null)[][];
+  bold?: boolean[][];
+  confidence?: "high" | "review" | "manual";
+  headerRows?: number;
   source:
     | "reader-text-selection"
     | "reader-structured-selection"
@@ -77,6 +84,11 @@ export interface ReaderTableScanDebugResult {
 }
 
 export interface ParsedNumericValue {
+  spread?: number;
+  interval?: [number, number];
+  percentage?: number;
+  stars?: number;
+  precision?: number;
   value: number;
   kind: "number" | "percentage" | "p-value";
   comparator?: "<" | ">" | "<=" | ">=" | "=";
@@ -105,6 +117,7 @@ export interface TableDocument {
   capturedAt: string;
   rawText: string;
   selectionRectCount?: number;
+  headerRows?: number;
   header?: string[];
   headerRowIndex?: number;
   rows: TableRow[];

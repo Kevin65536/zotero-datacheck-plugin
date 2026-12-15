@@ -1,4 +1,7 @@
+import { geometry } from "./geometry";
+import { detectGrids } from "./layout";
 import type {
+  Box,
   PageTextEntry,
   ReaderAuditContext,
   ReaderTableScanDebugResult,
@@ -102,7 +105,7 @@ export function rememberReaderSelection(
   };
 }
 
-function getActiveReader(): any | null {
+export function getActiveReader(): any | null {
   const tabs = ztoolkit.getGlobal("Zotero_Tabs") as any;
   const selectedTabID = tabs?.selectedID;
   if (!selectedTabID) {
@@ -250,8 +253,15 @@ export function detectTableDraftsFromPageEntries({
   });
 }
 
+export interface ScanOptions {
+  page?: number;
+  box?: Box;
+  cancel?: () => boolean;
+  progress?: (now: number, total: number) => void;
+}
 export async function scanActiveReaderForTables(
   reader?: any,
+  options: ScanOptions = {},
 ): Promise<ReaderTableScanResult | null> {
   const activeReader = reader ?? getActiveReader();
   if (!activeReader?.itemID) {
@@ -281,8 +291,57 @@ export async function scanActiveReaderForTables(
   const safePageCount = Number.isFinite(pageCount) ? pageCount : 0;
   const tableDrafts: TableSelectionDraft[] = [];
 
-  for (let pageNumber = 1; pageNumber <= safePageCount; pageNumber += 1) {
+  const first = options.page ?? 1,
+    last = options.page ?? safePageCount;
+  for (let pageNumber = first; pageNumber <= last; pageNumber++) {
     try {
+      if (options.cancel?.()) return null;
+      options.progress?.(pageNumber - first + 1, last - first + 1);
+      let frame;
+      try {
+        frame = await geometry(activeReader, pageNumber);
+      } catch (error) {
+        if (options.box) throw error;
+      }
+      if (frame) {
+        const grids = detectGrids(frame, options.box);
+        if (
+          !grids.length &&
+          frame.words.some((w) =>
+            /^(?:table\s*(?:[A-Z]?\d|[IVX]+\b)|表\s*\d)/i.test(w[0]),
+          )
+        )
+          diagnostics.push(
+            getString("unresolved-caption", { args: { page: pageNumber } }),
+          );
+        for (const grid of grids) {
+          const selectedText = grid.structuredRows
+            .map((r) => r.join("\t"))
+            .join("\n");
+          tableDrafts.push({
+            ...grid,
+            source: "reader-pdf-table-scan",
+            attachmentID,
+            attachmentKey,
+            itemTitle,
+            pageNumber,
+            capturedAt,
+            selectedText,
+            selectedTextLength: selectedText.length,
+            extractionDiagnostics: grid.caption
+              ? ["caption=" + grid.caption]
+              : [],
+          });
+        }
+        if (frame.renderError)
+          diagnostics.push(
+            getString("geometry-fallback", { args: { page: pageNumber } }),
+          );
+        continue;
+      }
+      diagnostics.push(
+        getString("geometry-fallback", { args: { page: pageNumber } }),
+      );
       const entries = await getPdfPageTextEntries(
         activeReader,
         pdfDocument,
@@ -319,7 +378,7 @@ export async function scanActiveReaderForTables(
     attachmentKey,
     itemTitle,
     capturedAt,
-    pageCount: safePageCount,
+    pageCount: options.page ? 1 : safePageCount,
     tableDrafts,
     diagnostics,
   };

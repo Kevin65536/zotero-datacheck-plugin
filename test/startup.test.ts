@@ -14,7 +14,7 @@ describe("startup", function () {
     );
   });
 
-  it("registers both DataCheck actions once in the Tools menu", function () {
+  it("registers all DataCheck actions once in the Tools menu", function () {
     const doc = Zotero.getMainWindow().document;
     const items = doc.querySelectorAll(
       `#menu_ToolsPopup #${config.addonRef}-tools-menu menuitem`,
@@ -24,6 +24,8 @@ describe("startup", function () {
       [
         getString("contextmenu-analyze-label"),
         getString("contextmenu-analyze-pdf-label"),
+        getString("scan-page"),
+        getString("scan-box"),
       ],
     );
   });

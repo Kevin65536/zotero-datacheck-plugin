@@ -81,6 +81,8 @@ export type FluentMessageId =
   | 'detector-title-second-digit-benford-deviation'
   | 'detector-title-terminal-digit-preference'
   | 'detector-title-uniform-numeric-columns'
+  | 'draw-hint'
+  | 'geometry-fallback'
   | 'item-info-row-example-label'
   | 'item-section-example1-head-text'
   | 'item-section-example1-sidenav-tooltip'
@@ -192,8 +194,11 @@ export type FluentMessageId =
   | 'report-visual-terminal-digits-detail'
   | 'report-visual-terminal-digits-empty'
   | 'report-visual-terminal-digits-title'
+  | 'scan-box'
+  | 'scan-page'
   | 'selection-popup-analyze-label'
   | 'startup-begin'
   | 'startup-finish'
   | 'tabpanel-lib-tab-label'
-  | 'tabpanel-reader-tab-label';
+  | 'tabpanel-reader-tab-label'
+  | 'unresolved-caption';
