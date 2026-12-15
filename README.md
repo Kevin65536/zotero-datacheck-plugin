@@ -17,13 +17,13 @@ Zotero DataCheck 是一个运行在 Zotero 内部的表格数值筛查插件。�
 - 为审稿、复核、文献阅读和方法学习提供一个低门槛的辅助工具
 - 在不离开 Zotero 的前提下，对选中的表格文本生成一份检查报告
 
-## 0.5.0 开发版
+## PDF 表格复核
 
-整篇扫描和框选使用阅读器右侧的 DataCheck 面板。插件在本机分析 PDF 文本及页面上的表格线，无需 API 密钥。版本号指当前源码，已发布的 XPI 可能仍是较早版本。
+整篇扫描和框选使用阅读器右侧的 DataCheck 面板。插件在本机分析 PDF 文本及页面上的表格线，无需 API 密钥。概览页按优先核对、统计提示和重复组合列出风险项，并显示未启用的检测项。点击页码和单元格地址可回到原文校对。
 
 ### 安装与打开
 
-1. 使用已构建的 XPI，或运行 `npm ci` 和 `npm run build`，取出 `.scaffold/build/` 中的 XPI。
+1. 下载[最新正式版 XPI](https://github.com/Kevin65536/zotero-datacheck-plugin/releases/latest/download/zotero-data-check.xpi)，或运行 `npm ci` 和 `npm run build`，取出 `.scaffold/build/` 中的 XPI。
 2. 在 Zotero 的「工具 → 插件」中点击齿轮，从文件安装。
 3. 打开 PDF，使用「工具 → Zotero DataCheck」或页面右键菜单。新打开的 PDF 也可以用工具栏的图表按钮打开侧栏。文本选区弹窗保留快速报告。
 
