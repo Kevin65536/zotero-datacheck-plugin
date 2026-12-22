@@ -1,8 +1,9 @@
 import { parseNumericValue } from "./parser";
 import type { TableSelectionDraft as Draft } from "./types";
+import type { SignalKind } from "./detectors";
 export type Ref = [number, number, number];
 export interface Signal {
-  kind: "repeat" | "cross" | "fraction" | "emphasis" | "interval";
+  kind: SignalKind;
   refs: Ref[];
   evidence: string;
 }
@@ -18,7 +19,9 @@ export function heading(d: Draft, c: number) {
     .join(" / ");
 }
 const norm = (x: string) => x.toLowerCase().replace(/\s+/g, " ").trim();
-export function checkTables(drafts: Draft[]) {
+export function checkTables(drafts: Draft[], enabled?: readonly SignalKind[]) {
+  if (enabled?.length === 0) return [];
+  const on = (id: SignalKind) => !enabled || enabled.includes(id);
   const signals: Signal[] = [];
   const first = new Map<string, Ref[]>(),
     models = new Map<string, { ref: Ref; value: string }>();
@@ -52,16 +55,17 @@ export function checkTables(drafts: Draft[]) {
         const r = start + i,
           ref: Ref = [t, r, c],
           value = rows[r][c],
-          name = names[c];
-        if (v.spread !== undefined) {
+          name = names[c] ?? "";
+        if (on("repeat") && v.spread !== undefined) {
           const k = v.value + "±" + v.spread;
           const before = first.get(k);
           if (before) before.push(ref);
           else first.set(k, [ref]);
         }
         if (
-          (v.spread !== undefined && v.spread < 0) ||
-          (v.interval && v.interval[0] > v.interval[1])
+          on("interval") &&
+          ((v.spread !== undefined && v.spread < 0) ||
+            (v.interval && v.interval[0] > v.interval[1]))
         )
           signals.push({ kind: "interval", refs: [ref], evidence: value });
         const n = d.sampleSize ?? Number(name.match(/\bn\s*=\s*(\d+)\b/i)?.[1]);
@@ -72,7 +76,12 @@ export function checkTables(drafts: Draft[]) {
           !v.interval
             ? v.value
             : undefined);
-        if (percent !== undefined && Number.isSafeInteger(n) && n > 0) {
+        if (
+          on("fraction") &&
+          percent !== undefined &&
+          Number.isSafeInteger(n) &&
+          n > 0
+        ) {
           const dp =
             v.precision ?? value.match(/\.(\d+)\s*%?$/)?.[1].length ?? 0;
           const count =
@@ -104,6 +113,7 @@ export function checkTables(drafts: Draft[]) {
         const label = rowLabels[i],
           metric = norm(name);
         if (
+          on("cross") &&
           c > 0 &&
           start > 0 &&
           label &&
@@ -134,6 +144,7 @@ export function checkTables(drafts: Draft[]) {
           } else if (!previous) models.set(key, { ref, value: num });
         }
         if (
+          !on("emphasis") ||
           !d.bold?.[r]?.[c] ||
           (!highs.has(c) && !lows.has(c)) ||
           keys.has(name)

@@ -9,19 +9,32 @@ declare namespace _ZoteroTypes {
     PluginPrefsMap: {
       "enable": boolean;
       "input": string;
+      "detectorInvalidPercentages": boolean;
+      "detectorInvalidPValues": boolean;
+      "detectorInterval": boolean;
+      "detectorFraction": boolean;
+      "detectorTotal": boolean;
+      "detectorEstimateRange": boolean;
+      "detectorMseRoot": boolean;
+      "detectorAverage": boolean;
+      "detectorF1Score": boolean;
+      "detectorBinaryAccuracy": boolean;
+      "detectorRngMatch": boolean;
+      "detectorCross": boolean;
+      "detectorEmphasis": boolean;
       "detectorDuplicateRows": boolean;
       "detectorNearDuplicateRows": boolean;
       "detectorDuplicateNumericSequences": boolean;
+      "detectorRepeatedNumericColumns": boolean;
+      "detectorRepeat": boolean;
+      "detectorSpreadPattern": boolean;
+      "detectorUniformNumericColumns": boolean;
+      "detectorLowVarianceNumericColumns": boolean;
       "detectorBenfordDeviation": boolean;
       "detectorSecondDigitBenfordDeviation": boolean;
       "detectorTerminalDigitPreference": boolean;
       "detectorRoundingHeaping": boolean;
       "detectorPValueThresholdClustering": boolean;
-      "detectorRepeatedNumericColumns": boolean;
-      "detectorUniformNumericColumns": boolean;
-      "detectorLowVarianceNumericColumns": boolean;
-      "detectorInvalidPercentages": boolean;
-      "detectorInvalidPValues": boolean;
     };
   }
 }

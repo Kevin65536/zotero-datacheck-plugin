@@ -7,7 +7,8 @@ import type {
   TableDocument,
   TableRow,
 } from "./types";
-import type { AuditDetectorId } from "./detectors";
+import { consistencyResult } from "./consistency";
+import { priorityOf, type AuditDetectorId } from "./detectors";
 import { getString } from "../../utils/locale";
 
 export interface BenfordDigitBin {
@@ -64,6 +65,21 @@ const LOW_VARIANCE_RANGE_RATIO_THRESHOLD = 0.05;
 const MAX_NEAR_DUPLICATE_FINDINGS = 12;
 
 const DETECTORS: readonly DetectorDefinition[] = [
+  ...(
+    [
+      "total",
+      "average",
+      "estimate-range",
+      "mse-root",
+      "f1-score",
+      "binary-accuracy",
+      "spread-pattern",
+      "rng-match",
+    ] as const
+  ).map((id) => ({
+    id,
+    run: (table: TableDocument) => consistencyResult(id, table),
+  })),
   { id: "duplicate-rows", run: detectDuplicateRows },
   { id: "near-duplicate-rows", run: detectNearDuplicateRows },
   {
@@ -98,9 +114,9 @@ export function buildAuditReport(
   table: TableDocument,
   options: BuildAuditReportOptions = {},
 ): AuditReport {
-  const detectorResults = resolveEnabledDetectors(
-    options.enabledDetectorIds,
-  ).map((detector) => detector.run(table));
+  const detectorResults = resolveEnabledDetectors(options.enabledDetectorIds)
+    .map((detector) => detector.run(table))
+    .sort((a, b) => priorityOf(a.detectorId) - priorityOf(b.detectorId));
   const findingCount = detectorResults.reduce((count, detectorResult) => {
     return count + detectorResult.findings.length;
   }, 0);

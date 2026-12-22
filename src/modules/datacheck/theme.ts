@@ -3,7 +3,14 @@ export const styles = `
 @media(prefers-color-scheme:dark){:host{--bg:#161c25;--paper:#1f2835;--ink:#e9f0fb;--muted:#abc0d9;--line:#34435a;--blue:#89bcff;--pale:#243f63;--mint:#70debe;--good:#163f3b;--warn:#ffc575;--amber:#49341c;--shade:#293648}}
 *{box-sizing:border-box} .app{height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:13px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;border-left:1px solid var(--line);box-shadow:-5px 0 18px #1329440b;overflow:hidden}
 header,nav,footer,.row,.actions,.line,.tools{display:flex;align-items:center;gap:7px}
-header{padding:15px 15px 10px;gap:10px}header b{font-size:17px;letter-spacing:-.4px}
+header{padding:12px 12px 10px;gap:7px;flex-wrap:wrap}
+.check-option{display:flex;gap:9px;align-items:center;padding:7px 5px;border-radius:5px;cursor:pointer}
+.check-option:hover{background:var(--pale)}
+.check-option input{accent-color:var(--blue);width:16px;height:16px;margin:0;flex-shrink:0}
+.check-option small{margin-left:auto}
+.check-actions{justify-content:flex-end;flex-wrap:wrap}
+.check-options .line{margin-bottom:4px}
+.check-options .sub{margin:0 0 7px}header b{font-size:17px;letter-spacing:-.4px}
 header,nav,.actions,footer{background:var(--paper);flex-shrink:0}
 button,select,input{font:inherit;color:inherit;min-width:0}button,select{background:var(--paper);border:1px solid var(--line);padding:6px 10px;border-radius:7px;cursor:pointer;white-space:nowrap}
 button:hover,button.active{border-color:var(--blue);color:var(--blue);background:var(--pale)}button:disabled{opacity:.45;cursor:default}

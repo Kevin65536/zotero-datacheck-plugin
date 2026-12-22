@@ -1,11 +1,16 @@
 import { getString } from "../../utils/locale";
 import { Pickers, picker } from "./picker";
 import { collectRisks, riskSummary } from "./risk";
-import { AUDIT_DETECTOR_PREFERENCES } from "./detectors";
+import { CHECKS, priorityOf } from "./detectors";
 import { charts, signalsMarkup, signalName, jump } from "./charts";
 import { checkTables } from "./checks";
 import { version } from "../../../package.json";
-import { getEnabledAuditDetectorIds } from "../../utils/prefs";
+import {
+  getEnabledAuditDetectorIds,
+  getEnabledChecks,
+  getEnabledSignals,
+  saveEnabledChecks,
+} from "../../utils/prefs";
 import { buildAuditReport } from "./audit";
 import { parseTableSelection, parseNumericValue } from "./parser";
 import { scanActiveReaderForTables, type ScanOptions } from "./reader";
@@ -45,6 +50,7 @@ export function review(reader: any) {
 }
 class Review {
   private pickers: Pickers;
+  private configuring = false;
   private reports = new WeakMap<
     Draft,
     { key: string; report: ReturnType<typeof buildAuditReport> }
@@ -118,7 +124,11 @@ class Review {
           this.notify(String(e)),
         );
     });
-    this.root.addEventListener("keydown", (e: Event) => e.stopPropagation());
+    this.root.addEventListener("keydown", (e: Event) => {
+      e.stopPropagation();
+      if (this.configuring && (e as KeyboardEvent).key === "Escape")
+        void this.action("cancelChecks");
+    });
     this.root.addEventListener("focusin", (e: Event) => {
       const input = e.target as HTMLInputElement;
       if (!input.dataset.cell) return;
@@ -131,6 +141,10 @@ class Review {
     this.root.addEventListener("change", (e: Event) => {
       const target = e.target as HTMLInputElement,
         d = this.current;
+      if (target.dataset.check) {
+        this.updateCheckCount();
+        return;
+      }
       if (!d) return;
       if (target.dataset.cell) {
         const [r, c] = target.dataset.cell.split(",").map(Number);
@@ -143,7 +157,7 @@ class Review {
   }
   resize = () => {
     this.pickers.hide();
-    const w = this.host.ownerDocument!.defaultView!.innerWidth;
+    const w = this.host.ownerDocument!.defaultView?.innerWidth ?? 1024;
     const width = Math.min(
       w,
       Math.max(
@@ -294,6 +308,61 @@ class Review {
     if (key === "wide") {
       this.wide = !this.wide;
       this.resize();
+      return;
+    }
+    if (key === "checks") {
+      this.configuring = true;
+      this.paint();
+      this.root
+        .querySelector<HTMLButtonElement>('[data-act="preset:recommended"]')
+        ?.focus();
+      return;
+    }
+    if (key === "preset") {
+      for (const input of this.root.querySelectorAll<HTMLInputElement>(
+        "input[data-check]",
+      )) {
+        const def = CHECKS.find((v) => v.id === input.dataset.check)!;
+        input.checked =
+          arg === "all" ||
+          (arg === "core" && def.priority === 0) ||
+          (arg === "recommended" && def.defaultEnabled);
+      }
+      this.updateCheckCount();
+      return;
+    }
+    if (key === "applyChecks" || key === "cancelChecks") {
+      if (key === "applyChecks") {
+        if (
+          this.root.querySelectorAll("input[data-check]").length !==
+          CHECKS.length
+        ) {
+          this.notify(
+            tr(
+              "检查项未完整加载，设置未更改。",
+              "Incomplete check list. Settings unchanged.",
+            ),
+          );
+          return;
+        }
+        const ids = new Set<string>();
+        for (const input of this.root.querySelectorAll<HTMLInputElement>(
+          "input[data-check]:checked",
+        ))
+          ids.add(input.dataset.check!);
+        saveEnabledChecks(ids);
+        this.notify(
+          tr("已保存默认检查项，已启用 ", "Default checks saved. Enabled ") +
+            ids.size +
+            " / " +
+            CHECKS.length,
+        );
+      }
+      this.configuring = false;
+      this.paint();
+      this.root
+        .querySelector<HTMLButtonElement>('[data-act="checks"]')
+        ?.focus();
       return;
     }
     if (key === "cancel") {
@@ -480,12 +549,80 @@ class Review {
     this.changed();
     this.paint();
   }
+  updateCheckCount() {
+    const counter = this.root.querySelector("#checked-count");
+    if (counter)
+      counter.textContent =
+        this.root.querySelectorAll("input[data-check]:checked").length +
+        " / " +
+        CHECKS.length;
+  }
+  checkOptions() {
+    const enabled = new Set(getEnabledChecks());
+    const groups = [
+      [
+        tr("优先核对", "Priority"),
+        tr(
+          "核对取值范围、分母和明确标注的合计。",
+          "Verify ranges, denominators and explicit totals.",
+        ),
+      ],
+      [
+        tr("条件核对", "Context"),
+        tr(
+          "确认各行使用相同定义和汇总方式。序列匹配也可能来自已披露的模拟。",
+          "Check definitions and aggregation. Simulations can legitimately match a sequence.",
+        ),
+      ],
+      [
+        tr("辅助线索", "Exploratory"),
+        tr(
+          "小样本、舍入或共用基线都可能触发提示。",
+          "Small samples, rounding or shared baselines can trigger these signals.",
+        ),
+      ],
+    ];
+    return `<style>${styles}</style><section class="app">
+    <header><b class="grow">${tr("默认检查项", "Default checks")}</b><span class="ticket" id="checked-count" aria-live="polite">${enabled.size} / ${CHECKS.length}</span></header>
+    <div class="actions">${btn("preset:recommended", tr("恢复推荐", "Recommended"))}${btn("preset:core", tr("仅 P0", "P0 only"))}${btn("preset:all", tr("全选", "All"))}${btn("preset:none", tr("清空", "None"))}</div>
+    <main class="check-options"><p class="sub">${tr("保存后对当前结果和后续文献生效。标有「面板」的项目不用于文本选区快速报告。", "Applies to this review and future papers. Panel checks are excluded from quick text reports.")}</p>
+    ${groups
+      .map(
+        ([title, desc], p) =>
+          `<section class="card"><div class="line"><h3>P${p} · ${title}</h3></div><p class="sub">${desc}</p>${CHECKS.filter(
+            (d) => d.priority === p,
+          )
+            .map(
+              (d) =>
+                `<label class="check-option"><input type="checkbox" data-check="${d.id}" ${enabled.has(d.id) ? "checked" : ""}><span>${h(getString(d.titleL10nId))}</span>${d.panelOnly ? `<small>${tr("面板", "Panel")}</small>` : ""}</label>`,
+            )
+            .join("")}</section>`,
+      )
+      .join("")}
+    </main><div class="msg" hidden></div><footer class="check-actions">${btn("cancelChecks", tr("取消", "Cancel"))}${btn("applyChecks", tr("保存为默认", "Save defaults"), "primary")}</footer></section>`;
+  }
+  private renderPanel(markup: string) {
+    // Privileged Zotero documents can strip form controls from innerHTML.
+    // Parse the escaped markup as an inert document before adopting it.
+    const Parser =
+      this.host.ownerDocument?.defaultView?.DOMParser ??
+      Zotero.getMainWindow().DOMParser;
+    const parsed: Document = new Parser().parseFromString(markup, "text/html");
+    this.root.replaceChildren(
+      ...Array.from(parsed.head!.children),
+      ...Array.from(parsed.body!.children),
+    );
+  }
   paint() {
     this.pickers.hide();
+    if (this.configuring) {
+      this.renderPanel(this.checkOptions());
+      return;
+    }
     const t = this.tab,
       d = this.current;
-    this.root.innerHTML = `<style>${styles}</style><section class="app">
- <header>${logo}<b>DataCheck</b><span class="micro">v${version}</span><span class="grow"></span>${btn("wide", this.wide ? "↙" : "↗", "icon", tr("调整面板宽度", "Resize"))}${btn("close", "×", "icon", tr("关闭", "Close"))}</header>
+    this.renderPanel(`<style>${styles}</style><section class="app">
+ <header>${logo}<b>DataCheck</b><span class="micro">v${version}</span><span class="grow"></span>${this.progress ? "" : btn("checks", tr("检查项", "Checks"))}${btn("wide", this.wide ? "↙" : "↗", "icon", tr("调整面板宽度", "Resize"))}${btn("close", "×", "icon", tr("关闭", "Close"))}</header>
  <div class="actions">${this.progress ? `<span class="status">${this.progress}</span><progress class="grow"></progress>${btn("cancel", tr("取消", "Cancel"))}` : btn("all", tr("扫描全文", "Scan PDF"), "primary") + btn("page", tr("当前页", "Page")) + btn("draw", tr("框选表格", "Draw region"))}</div>
  <nav>${[
    ["list", tr("概览", "Overview")],
@@ -498,7 +635,7 @@ class Review {
    .join("")}</nav>
  <div class="msg" ${this.message ? "" : "hidden"}>${h(this.message)}</div>
  <main ${this.progress ? "inert" : ""}>${t === "list" || !d ? this.overview() : this.picker(d) + (t === "grid" ? this.editor(d) : t === "plots" ? charts(d, parseTableSelection(d), this.at, this.metric, this.reportFor(d)) : this.audit(d))}</main>
- <footer>${btn("load", tr("打开记录", "Load"))}${d ? btn("save", tr("保存", "Save")) : ""}<span class="grow"></span>${d ? ["CSV", "XLSX", "MD"].map((f) => btn("export:" + f.toLowerCase(), f, "", tr("导出当前表格", "Export this table"))).join("") : ""}</footer></section>`;
+ <footer>${btn("load", tr("打开记录", "Load"))}${d ? btn("save", tr("保存", "Save")) : ""}<span class="grow"></span>${d ? ["CSV", "XLSX", "MD"].map((f) => btn("export:" + f.toLowerCase(), f, "", tr("导出当前表格", "Export this table"))).join("") : ""}</footer></section>`);
   }
   overview() {
     const r = this.result,
@@ -509,10 +646,11 @@ class Review {
     if (!r || !ds.length)
       return `<div class="card empty">${logo}<h3>${this.progress ? tr("正在分析页面", "Reading pages") : r ? tr("没有找到数值表格", "No numeric tables found") : tr("在原文旁校对数据", "Review tables beside your PDF")}</h3><p>${tr("可直接框选含表头的区域。纯图片表格没有可提取的文本。", "Draw around a table including its header. Image-only tables have no selectable text.")}</p></div>${diag}`;
     const values = ds.map(count);
-    const enabled = getEnabledAuditDetectorIds();
+    const enabled = getEnabledChecks();
+    const auditIds = getEnabledAuditDetectorIds(enabled);
     const risks = collectRisks(
-      ds.map((d) => this.reportFor(d, enabled)),
-      checkTables(ds),
+      ds.map((d) => this.reportFor(d, auditIds)),
+      checkTables(ds, getEnabledSignals(enabled)),
     );
     const rails = Array.from({ length: Math.min(80, r.pageCount) }, (_, i) =>
       r.pageCount === 1 ? ds[0].pageNumber! : i + 1,
@@ -521,8 +659,8 @@ class Review {
     return `${riskSummary(
       ds,
       risks,
-      AUDIT_DETECTOR_PREFERENCES.filter((d) => !enabled.includes(d.id)).map(
-        (d) => getString(d.titleL10nId),
+      CHECKS.filter((d) => !enabled.includes(d.id)).map((d) =>
+        getString(d.titleL10nId),
       ),
     )}<div class="stats">${stat(tr("扫描页数", "Pages"), r.pageCount)}${stat(tr("候选表格", "Tables"), ds.length)}${stat(
       tr("数值单元格", "Numeric cells"),
@@ -543,7 +681,7 @@ class Review {
        d,
        i,
      ) => `<button class="tile" data-act="go:${i}"><div class="row">${pill("P." + d.pageNumber)}<span class="title grow">${h(label(d, i))}</span>${d.confidence === "high" ? pill(tr("结构清晰", "Structured"), "good") : pill(d.confidence === "manual" ? tr("框选", "Manual") : tr("待校对", "Check"), "warn")}</div>
- <div class="row sub" style="margin-top:8px">${risks.counts[i][0] + risks.counts[i][1] ? pill(tr("待复核 ", "Review ") + (risks.counts[i][0] + risks.counts[i][1]), "warn") : risks.counts[i][2] ? pill(tr("重复 ", "Pairs ") + risks.counts[i][2]) : ""}${d.structuredRows?.length} × ${d.structuredRows?.[0].length} <span class="end">${values[i]} ${tr("个数值", "numbers")} ›</span></div><div class="track"><i style="width:${pct(values[i] / max)}"></i></div></button>`,
+ <div class="row sub" style="margin-top:8px">${risks.counts[i][0] + risks.counts[i][1] ? pill(tr("待复核 ", "Review ") + (risks.counts[i][0] + risks.counts[i][1]), "warn") : risks.counts[i][2] ? pill(tr("线索 ", "Hints ") + risks.counts[i][2]) : ""}${d.structuredRows?.length} × ${d.structuredRows?.[0].length} <span class="end">${values[i]} ${tr("个数值", "numbers")} ›</span></div><div class="track"><i style="width:${pct(values[i] / max)}"></i></div></button>`,
    )
    .join("")}${diag}`;
   }
@@ -579,15 +717,20 @@ class Review {
   audit(d: Draft) {
     const report = this.reportFor(d);
     const ds = this.drafts,
-      signals = checkTables(ds).filter((s) =>
-        s.refs.some(([t]) => t === this.at),
-      );
+      signals = checkTables(ds, getEnabledSignals())
+        .sort((a, b) => priorityOf(a.kind) - priorityOf(b.kind))
+        .filter((s) => s.refs.some(([t]) => t === this.at));
     const active = report.detectorResults.filter(
       (r) => r.applicability === "applied",
     );
     const details = report.detectorResults
       .slice()
-      .sort((a, b) => b.findings.length - a.findings.length)
+      .sort(
+        (a, b) =>
+          Number(!!b.findings.length) - Number(!!a.findings.length) ||
+          priorityOf(a.detectorId) - priorityOf(b.detectorId) ||
+          b.findings.length - a.findings.length,
+      )
       .map(
         (v) =>
           `<details class="card" ${v.findings.length ? "open" : ""}><summary>${h(v.summary)}</summary>${v.findings
@@ -599,13 +742,13 @@ class Review {
             .join("")}</details>`,
       )
       .join("");
-    return `<div class="stats">${stat(tr("适用检测", "Applied"), active.length)}${stat(tr("常规提示", "Signals"), report.findingCount)}${stat(tr("一致性提示", "Consistency"), signals.length)}</div>
+    return `<div class="stats">${stat(tr("适用单表项", "Applied table checks"), active.length)}${stat(tr("常规提示", "Signals"), report.findingCount)}${stat(tr("一致性提示", "Consistency"), signals.length)}</div>
  <article class="card"><div class="line"><h3>${tr("一致性复核", "Consistency")}</h3>${btn("note", tr("写入笔记", "Save note"))}</div>
  <p class="sub">${tr("重复值可能来自共同基线。同名指标可能使用不同数据集，需核对实验条件。", "Shared baselines may repeat. Check datasets and conditions before comparing matching labels.")}</p>
  <div class="tools"><label for="denom">${tr("本表样本量", "Denominator")}</label><input id="denom" type="number" min="1" step="1" value="${d.sampleSize ?? ""}" placeholder="n" style="border:1px solid var(--line);border-radius:5px;background:var(--bg);padding:5px;width:76px">${btn("sample", tr("应用", "Apply"))}</div>
  <small>${tr("仅用于分母相同的计数百分比。未填写时仅使用列名中明确的 n。", "Use only for proportions sharing one denominator. Otherwise only explicit column n is used.")}</small>
  ${signalsMarkup(ds, signals) || `<p>${tr("暂无可报告的匹配差异。", "No matching differences to report.")}</p>`}</article>
- <div class="line"><h4>${tr("常规检测", "Statistical screening")}</h4>${pill(tr("跳过 ", "Skipped ") + (report.detectorResults.length - active.length))}</div>
+ <div class="line"><h4>${tr("单表检测", "Table checks")}</h4>${pill(tr("跳过 ", "Skipped ") + (report.detectorResults.length - active.length))}</div>
  <p class="sub" style="margin-bottom:9px">${tr("限于已解析的数值。复合值、百分比与常见有界指标不参与数字分布检验。", "Digit tests exclude compound estimates, percentages and recognized bounded metrics.")}</p>${details}`;
   }
   async saveNote(d: Draft) {
@@ -624,7 +767,7 @@ class Review {
     note.libraryID = attachment.libraryID;
     if (attachment.parentID) note.parentID = attachment.parentID;
     const report = this.reportFor(d);
-    const signals = checkTables(this.drafts).filter((s) =>
+    const signals = checkTables(this.drafts, getEnabledSignals()).filter((s) =>
       s.refs.some(([t]) => t === this.at),
     );
     const lines = signals.map(

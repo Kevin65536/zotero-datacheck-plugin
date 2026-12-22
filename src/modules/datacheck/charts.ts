@@ -98,6 +98,14 @@ export function charts(
     .join("");
   const numbers = `<div class="card"><div class="line"><h3>${tr("列间对照", "Column map")}</h3><small>${tr("低  ░▒▓  高", "Low  ░▒▓  High")}</small></div><div class="matrix"><div class="mrow"><span></span>${options.map((o) => `<label title="${h(o.name)}">${col(o.i)}</label>`).join("")}</div>${matrix}</div><p class="sub">${tr("每列独立归一化，灰色为未解析。点击色块回到单元格。", "Scaled per column. Grey means unparsed. Click a square to locate it.")}${rows.length > 60 ? tr(" 显示前 60 行。", " First 60 rows.") : ""}</p></div>`;
   const digit = (benford: boolean) => {
+    if (
+      !report.detectorResults.some(
+        (r) =>
+          r.detectorId ===
+          (benford ? "benford-deviation" : "terminal-digit-preference"),
+      )
+    )
+      return "";
     const profile = benford
       ? buildBenfordProfile(t)
       : buildTerminalDigitProfile(t);
